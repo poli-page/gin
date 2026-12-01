@@ -27,9 +27,37 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Dependabot proposes a release only once it is 3 days old: a hijacked
+    # package is usually caught and pulled within that window. Security
+    # updates are exempt and still arrive at once.
+    cooldown:
+      default-days: 3
+    # One PR for every minor and patch bump of this ecosystem (Dependabot
+    # writes the lockfile and closes the PRs a new one supersedes). A major
+    # gets its own PR so a breaking change can be reviewed and reverted alone.
+    groups:
+      gomod-minor-and-patch:
+        applies-to: version-updates
+        update-types:
+          - minor
+          - patch
 
   # The example app module.
   - package-ecosystem: gomod
     directory: /example-app
     schedule:
       interval: weekly
+    # Dependabot proposes a release only once it is 3 days old: a hijacked
+    # package is usually caught and pulled within that window. Security
+    # updates are exempt and still arrive at once.
+    cooldown:
+      default-days: 3
+    # One PR for every minor and patch bump of this ecosystem (Dependabot
+    # writes the lockfile and closes the PRs a new one supersedes). A major
+    # gets its own PR so a breaking change can be reviewed and reverted alone.
+    groups:
+      gomod-minor-and-patch:
+        applies-to: version-updates
+        update-types:
+          - minor
+          - patch
