@@ -211,7 +211,7 @@ func TestRenderStreamDemo_SDKErrorsAreAnsweredAsJSON(t *testing.T) {
 // TEMPLATE_NOT_FOUND after recording the request body it received, so a
 // test reads the SDK input without needing a PDF to download.
 // It returns the handler and a func reading the last recorded body.
-func templateNotFoundAPI(t *testing.T) (http.Handler, func() map[string]any) {
+func templateNotFoundAPI(t *testing.T) (handler http.Handler, lastBody func() map[string]any) {
 	t.Helper()
 	var gotBody map[string]any
 	api := http.NewServeMux()
