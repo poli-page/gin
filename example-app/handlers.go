@@ -48,7 +48,11 @@ func queryOr(c *gin.Context, key, fallback string) string {
 
 // demoInput builds the SDK input of the render routes from the optional
 // project, template and name query parameters. With none, it is the
-// canonical demo input.
+// canonical demo input. Demo only: a real app chooses the project and
+// template on the server (or checks them against an allowlist) and takes
+// only the data from the request, since the API key can render every
+// template it reaches. The download filename stays welcome.pdf whatever
+// template is rendered.
 func demoInput(c *gin.Context) polipage.RenderInput {
 	return polipage.RenderInput{
 		Project:  queryOr(c, "project", demoProject),
@@ -85,7 +89,8 @@ func thumbnailOptions(c *gin.Context) (polipage.ThumbnailOptions, error) {
 // assets. Handlers are paper-thin — pull the client off c, call one SDK
 // method, hand the result to a polipagegin helper, or queue the error
 // with c.Error for the middleware's error handler. Production handlers
-// in real Gin apps look the same.
+// in real Gin apps look the same, except that they do not let the
+// request choose the project or template (see demoInput).
 func registerRoutes(r *gin.Engine, assets embed.FS) {
 	// Demo dashboard at /. The HTML is the entry point; static/* serves
 	// the CSS and JS it references.

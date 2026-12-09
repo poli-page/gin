@@ -210,17 +210,19 @@ func TestRenderStreamDemo_SDKErrorsAreAnsweredAsJSON(t *testing.T) {
 // templateNotFoundAPI answers every render with the API's 404
 // TEMPLATE_NOT_FOUND after recording the request body it received, so a
 // test reads the SDK input without needing a PDF to download.
-func templateNotFoundAPI(t *testing.T, gotBody *map[string]any) http.Handler {
+// It returns the handler and a func reading the last recorded body.
+func templateNotFoundAPI(t *testing.T) (http.Handler, func() map[string]any) {
 	t.Helper()
+	var gotBody map[string]any
 	api := http.NewServeMux()
 	api.HandleFunc("POST /v1/render", func(w http.ResponseWriter, r *http.Request) {
-		assert.NoError(t, json.NewDecoder(r.Body).Decode(gotBody))
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(&gotBody))
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("X-Request-Id", "req_demo_2")
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte(`{"error":"TEMPLATE_NOT_FOUND","detail":"Template not found"}`))
 	})
-	return api
+	return api, func() map[string]any { return gotBody }
 }
 
 func TestRenderDemos_TakeProjectTemplateAndNameFromTheQuery(t *testing.T) {
@@ -271,26 +273,26 @@ func TestRenderDemos_TakeProjectTemplateAndNameFromTheQuery(t *testing.T) {
 	for _, route := range routes {
 		for _, tc := range cases {
 			t.Run(route.method+" "+route.path+" "+tc.name, func(t *testing.T) {
-				var gotBody map[string]any
-				r := newDemoServer(t, templateNotFoundAPI(t, &gotBody))
+				api, gotBody := templateNotFoundAPI(t)
+				r := newDemoServer(t, api)
 
 				w := httptest.NewRecorder()
 				r.ServeHTTP(w, httptest.NewRequest(route.method, route.path+tc.query, http.NoBody))
 
-				assert.Equal(t, tc.want, gotBody)
+				assert.Equal(t, tc.want, gotBody())
 			})
 		}
 	}
 }
 
 func TestRenderPDFDemo_UnknownTemplateAnswersTemplateNotFound(t *testing.T) {
-	var gotBody map[string]any
-	r := newDemoServer(t, templateNotFoundAPI(t, &gotBody))
+	api, gotBody := templateNotFoundAPI(t)
+	r := newDemoServer(t, api)
 
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/render/pdf?template=does-not-exist", http.NoBody))
 
-	assert.Equal(t, "does-not-exist", gotBody["template"])
+	assert.Equal(t, "does-not-exist", gotBody()["template"])
 	require.Equal(t, http.StatusNotFound, w.Code)
 	assert.JSONEq(t,
 		`{"code":"TEMPLATE_NOT_FOUND","message":"Template not found","status":404,"requestId":"req_demo_2"}`,
