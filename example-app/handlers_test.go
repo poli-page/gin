@@ -206,3 +206,154 @@ func TestRenderStreamDemo_SDKErrorsAreAnsweredAsJSON(t *testing.T) {
 		})
 	}
 }
+
+// templateNotFoundAPI answers every render with the API's 404
+// TEMPLATE_NOT_FOUND after recording the request body it received, so a
+// test reads the SDK input without needing a PDF to download.
+func templateNotFoundAPI(t *testing.T, gotBody *map[string]any) http.Handler {
+	t.Helper()
+	api := http.NewServeMux()
+	api.HandleFunc("POST /v1/render", func(w http.ResponseWriter, r *http.Request) {
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(gotBody))
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Request-Id", "req_demo_2")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"error":"TEMPLATE_NOT_FOUND","detail":"Template not found"}`))
+	})
+	return api
+}
+
+func TestRenderDemos_TakeProjectTemplateAndNameFromTheQuery(t *testing.T) {
+	routes := []struct{ method, path string }{
+		{http.MethodGet, "/render/pdf"},
+		{http.MethodGet, "/render/stream"},
+		{http.MethodPost, "/render/file"},
+		{http.MethodPost, "/documents"},
+	}
+	cases := []struct {
+		name  string
+		query string
+		want  map[string]any
+	}{
+		{
+			name:  "no parameter keeps the default input",
+			query: "",
+			want: map[string]any{
+				"project": "getting-started", "template": "welcome",
+				"data": map[string]any{"name": "SDK Demo"},
+			},
+		},
+		{
+			name:  "name reaches data.name",
+			query: "?name=Ada",
+			want: map[string]any{
+				"project": "getting-started", "template": "welcome",
+				"data": map[string]any{"name": "Ada"},
+			},
+		},
+		{
+			name:  "project and template",
+			query: "?project=invoices&template=receipt",
+			want: map[string]any{
+				"project": "invoices", "template": "receipt",
+				"data": map[string]any{"name": "SDK Demo"},
+			},
+		},
+		{
+			name:  "empty parameters fall back to the defaults",
+			query: "?project=&template=&name=",
+			want: map[string]any{
+				"project": "getting-started", "template": "welcome",
+				"data": map[string]any{"name": "SDK Demo"},
+			},
+		},
+	}
+	for _, route := range routes {
+		for _, tc := range cases {
+			t.Run(route.method+" "+route.path+" "+tc.name, func(t *testing.T) {
+				var gotBody map[string]any
+				r := newDemoServer(t, templateNotFoundAPI(t, &gotBody))
+
+				w := httptest.NewRecorder()
+				r.ServeHTTP(w, httptest.NewRequest(route.method, route.path+tc.query, http.NoBody))
+
+				assert.Equal(t, tc.want, gotBody)
+			})
+		}
+	}
+}
+
+func TestRenderPDFDemo_UnknownTemplateAnswersTemplateNotFound(t *testing.T) {
+	var gotBody map[string]any
+	r := newDemoServer(t, templateNotFoundAPI(t, &gotBody))
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/render/pdf?template=does-not-exist", http.NoBody))
+
+	assert.Equal(t, "does-not-exist", gotBody["template"])
+	require.Equal(t, http.StatusNotFound, w.Code)
+	assert.JSONEq(t,
+		`{"code":"TEMPLATE_NOT_FOUND","message":"Template not found","status":404,"requestId":"req_demo_2"}`,
+		w.Body.String())
+}
+
+func TestThumbnailsDemo_PassesWidthAndFormatToTheSDK(t *testing.T) {
+	cases := []struct {
+		name  string
+		query string
+		want  map[string]any
+	}{
+		{"no parameter keeps the 200px default", "", map[string]any{"width": float64(200)}},
+		{"width and format", "?width=300&format=webp", map[string]any{"width": float64(300), "format": "webp"}},
+		{"lower bound", "?width=64&format=png", map[string]any{"width": float64(64), "format": "png"}},
+		{"upper bound", "?width=1200&format=jpeg", map[string]any{"width": float64(1200), "format": "jpeg"}},
+		{"format alone", "?format=png", map[string]any{"width": float64(200), "format": "png"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotBody map[string]any
+			api := http.NewServeMux()
+			api.HandleFunc("POST /v1/documents/doc_1/thumbnails", func(w http.ResponseWriter, r *http.Request) {
+				assert.NoError(t, json.NewDecoder(r.Body).Decode(&gotBody))
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"thumbnails":[]}`))
+			})
+			r := newDemoServer(t, api)
+
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/documents/doc_1/thumbnails"+tc.query, http.NoBody))
+
+			require.Equal(t, http.StatusOK, w.Code)
+			assert.Equal(t, map[string]any{"thumbnails": tc.want}, gotBody)
+		})
+	}
+}
+
+func TestThumbnailsDemo_RejectsOutOfRangeParametersWithJSON(t *testing.T) {
+	cases := []struct {
+		name  string
+		query string
+	}{
+		{"width below 64", "?width=63"},
+		{"width above 1200", "?width=1201"},
+		{"width not a number", "?width=wide"},
+		{"unknown format", "?format=gif"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newDemoServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				t.Errorf("fake API called for %s %s", req.Method, req.URL.Path)
+				w.WriteHeader(http.StatusOK)
+			}))
+
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/documents/doc_1/thumbnails"+tc.query, http.NoBody))
+
+			require.Equal(t, http.StatusBadRequest, w.Code)
+			assert.Equal(t, "application/json; charset=utf-8", w.Header().Get("Content-Type"))
+			var body map[string]any
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+			assert.NotEmpty(t, body["error"])
+		})
+	}
+}

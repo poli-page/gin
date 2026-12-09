@@ -2,10 +2,13 @@ package main
 
 import (
 	"embed"
+	"errors"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	polipagegin "github.com/poli-page/gin"
@@ -24,12 +27,55 @@ const (
 	missingTemplate = "does-not-exist"
 )
 
-func demoInput() polipage.RenderInput {
-	return polipage.RenderInput{
-		Project:  demoProject,
-		Template: demoTemplate,
-		Data:     map[string]any{"name": "SDK Demo"},
+const (
+	demoName = "SDK Demo"
+
+	// Thumbnail width bounds accepted by the thumbnails route, and the
+	// width used when the caller sends none.
+	minThumbnailWidth     = 64
+	maxThumbnailWidth     = 1200
+	defaultThumbnailWidth = 200
+)
+
+// queryOr returns the query parameter key, or fallback when it is absent
+// or empty.
+func queryOr(c *gin.Context, key, fallback string) string {
+	if v := c.Query(key); v != "" {
+		return v
 	}
+	return fallback
+}
+
+// demoInput builds the SDK input of the render routes from the optional
+// project, template and name query parameters. With none, it is the
+// canonical demo input.
+func demoInput(c *gin.Context) polipage.RenderInput {
+	return polipage.RenderInput{
+		Project:  queryOr(c, "project", demoProject),
+		Template: queryOr(c, "template", demoTemplate),
+		Data:     map[string]any{"name": queryOr(c, "name", demoName)},
+	}
+}
+
+// thumbnailOptions reads the optional width (64 to 1200) and format
+// (png, jpeg, webp) query parameters.
+func thumbnailOptions(c *gin.Context) (polipage.ThumbnailOptions, error) {
+	opts := polipage.ThumbnailOptions{Width: defaultThumbnailWidth}
+	if raw := c.Query("width"); raw != "" {
+		width, err := strconv.Atoi(raw)
+		if err != nil || width < minThumbnailWidth || width > maxThumbnailWidth {
+			return opts, fmt.Errorf("width must be an integer from %d to %d", minThumbnailWidth, maxThumbnailWidth)
+		}
+		opts.Width = width
+	}
+	switch format := polipage.ThumbnailFormat(c.Query("format")); format {
+	case "":
+	case polipage.ThumbnailFormatPNG, polipage.ThumbnailFormatJPEG, polipage.ThumbnailFormatWebP:
+		opts.Format = format
+	default:
+		return opts, errors.New("format must be png, jpeg or webp")
+	}
+	return opts, nil
 }
 
 // registerRoutes wires the demo routes of the Poli Page SDK demo
@@ -65,7 +111,7 @@ func registerRoutes(r *gin.Engine, assets embed.FS) {
 
 func renderPDFHandler(c *gin.Context) {
 	client := polipagegin.ClientFrom(c)
-	pdf, err := client.Render.PDF(c.Request.Context(), demoInput())
+	pdf, err := client.Render.PDF(c.Request.Context(), demoInput(c))
 	if err != nil {
 		_ = c.Error(err)
 		return
@@ -75,7 +121,7 @@ func renderPDFHandler(c *gin.Context) {
 
 func renderPDFStreamHandler(c *gin.Context) {
 	client := polipagegin.ClientFrom(c)
-	body, err := client.Render.PDFStream(c.Request.Context(), demoInput())
+	body, err := client.Render.PDFStream(c.Request.Context(), demoInput(c))
 	if err != nil {
 		_ = c.Error(err)
 		return
@@ -90,7 +136,7 @@ func renderPDFStreamHandler(c *gin.Context) {
 func renderFileHandler(c *gin.Context) {
 	client := polipagegin.ClientFrom(c)
 	path := filepath.Join("output", "welcome.pdf")
-	if err := polipage.RenderToFile(c.Request.Context(), client, demoInput(), path); err != nil {
+	if err := polipage.RenderToFile(c.Request.Context(), client, demoInput(c), path); err != nil {
 		_ = c.Error(err)
 		return
 	}
@@ -108,7 +154,7 @@ func renderFileHandler(c *gin.Context) {
 
 func postDocumentHandler(c *gin.Context) {
 	client := polipagegin.ClientFrom(c)
-	doc, err := client.Render.Document(c.Request.Context(), demoInput())
+	doc, err := client.Render.Document(c.Request.Context(), demoInput(c))
 	if err != nil {
 		_ = c.Error(err)
 		return
@@ -140,10 +186,13 @@ func getDocumentPreviewHandler(c *gin.Context) {
 }
 
 func getDocumentThumbnailsHandler(c *gin.Context) {
+	opts, err := thumbnailOptions(c)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
 	client := polipagegin.ClientFrom(c)
-	thumbs, err := client.Documents.Thumbnails(c.Request.Context(), c.Param("id"), polipage.ThumbnailOptions{
-		Width: 200,
-	})
+	thumbs, err := client.Documents.Thumbnails(c.Request.Context(), c.Param("id"), opts)
 	if err != nil {
 		_ = c.Error(err)
 		return
