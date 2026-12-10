@@ -16,7 +16,7 @@
         "template",
         "name"
       ],
-      "code": "client := polipagegin.ClientFrom(c)\npdf, err := client.Render.PDF(c.Request.Context(), demoInput(c))\nif err != nil {\n\t\t_ = c.Error(err)\n\t\treturn\n\t}\npolipagegin.PDF(c, pdf, polipagegin.PDFOptions{Filename: \"welcome.pdf\", Inline: true})"
+      "code": "client := polipagegin.ClientFrom(c)\npdf, err := client.Render.PDF(c.Request.Context(), demoInput(c))\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}\npolipagegin.PDF(c, pdf, polipagegin.PDFOptions{Filename: \"welcome.pdf\", Inline: true})"
     },
     {
       "id": "render-stream",
@@ -30,7 +30,7 @@
         "template",
         "name"
       ],
-      "code": "client := polipagegin.ClientFrom(c)\nbody, err := client.Render.PDFStream(c.Request.Context(), demoInput(c))\nif err != nil {\n\t\t_ = c.Error(err)\n\t\treturn\n\t}\ndefer func() { _ = body.Close() }()\npolipagegin.PDFStream(c, body, polipagegin.PDFOptions{Filename: \"welcome.pdf\", Inline: true})"
+      "code": "client := polipagegin.ClientFrom(c)\nbody, err := client.Render.PDFStream(c.Request.Context(), demoInput(c))\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}\ndefer func() { _ = body.Close() }()\npolipagegin.PDFStream(c, body, polipagegin.PDFOptions{Filename: \"welcome.pdf\", Inline: true})"
     },
     {
       "id": "render-file",
@@ -44,7 +44,7 @@
         "template",
         "name"
       ],
-      "code": "client := polipagegin.ClientFrom(c)\npath := filepath.Join(\"output\", \"welcome.pdf\")\nif err := polipage.RenderToFile(c.Request.Context(), client, demoInput(c), path); err != nil {\n\t\t_ = c.Error(err)\n\t\treturn\n\t}"
+      "code": "client := polipagegin.ClientFrom(c)\npath := filepath.Join(\"output\", \"welcome.pdf\")\nif err := polipage.RenderToFile(c.Request.Context(), client, demoInput(c), path); err != nil {\n\t_ = c.Error(err)\n\treturn\n}"
     },
     {
       "id": "document-store",
@@ -58,7 +58,7 @@
         "template",
         "name"
       ],
-      "code": "client := polipagegin.ClientFrom(c)\ndoc, err := client.Render.Document(c.Request.Context(), demoInput(c))",
+      "code": "client := polipagegin.ClientFrom(c)\ndoc, err := client.Render.Document(c.Request.Context(), demoInput(c))\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}\n// \"id\" is the key the demo page reads to unlock the stored-document\n// calls; \"documentId\" is the SDK's own name for it.\nc.JSON(http.StatusOK, gin.H{\n\t\"id\":         doc.DocumentID,\n\t\"documentId\": doc.DocumentID,\n\t\"expiresAt\":  doc.ExpiresAt,\n})",
       "storesDocument": true
     },
     {
@@ -69,7 +69,7 @@
       "method": "GET",
       "route": "/documents/{id}",
       "fields": [],
-      "code": "client := polipagegin.ClientFrom(c)\ndoc, err := client.Documents.Get(c.Request.Context(), c.Param(\"id\"))\nif err != nil {\n\t\t_ = c.Error(err)\n\t\treturn\n\t}\npolipagegin.DocumentRedirect(c, doc)",
+      "code": "client := polipagegin.ClientFrom(c)\ndoc, err := client.Documents.Get(c.Request.Context(), c.Param(\"id\"))\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}\npolipagegin.DocumentRedirect(c, doc)",
       "needsDocument": true
     },
     {
@@ -80,7 +80,7 @@
       "method": "GET",
       "route": "/documents/{id}/preview",
       "fields": [],
-      "code": "client := polipagegin.ClientFrom(c)\nresult, err := client.Documents.Preview(c.Request.Context(), c.Param(\"id\"))\nif err != nil {\n\t\t_ = c.Error(err)\n\t\treturn\n\t}\npolipagegin.Preview(c, result.HTML)",
+      "code": "client := polipagegin.ClientFrom(c)\nresult, err := client.Documents.Preview(c.Request.Context(), c.Param(\"id\"))\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}\npolipagegin.Preview(c, result.HTML)",
       "needsDocument": true
     },
     {
@@ -94,7 +94,7 @@
         "width",
         "format"
       ],
-      "code": "thumbs, err := client.Documents.Thumbnails(c.Request.Context(), c.Param(\"id\"), opts)",
+      "code": "opts, err := thumbnailOptions(c)\nif err != nil {\n\tc.JSON(http.StatusBadRequest, gin.H{\"error\": err.Error()})\n\treturn\n}\nclient := polipagegin.ClientFrom(c)\nthumbs, err := client.Documents.Thumbnails(c.Request.Context(), c.Param(\"id\"), opts)\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}\nc.JSON(http.StatusOK, gin.H{\"thumbnails\": thumbs})",
       "needsDocument": true
     },
     {
@@ -105,7 +105,7 @@
       "method": "DELETE",
       "route": "/documents/{id}",
       "fields": [],
-      "code": "if err := client.Documents.Delete(c.Request.Context(), c.Param(\"id\")); err != nil {",
+      "code": "client := polipagegin.ClientFrom(c)\nif err := client.Documents.Delete(c.Request.Context(), c.Param(\"id\")); err != nil {\n\t_ = c.Error(err)\n\treturn\n}\nc.Status(http.StatusNoContent)",
       "needsDocument": true,
       "deletesDocument": true
     },
@@ -117,7 +117,7 @@
       "method": "GET",
       "route": "/errors/not-found",
       "fields": [],
-      "code": "_, err := client.Render.PDF(c.Request.Context(), polipage.RenderInput{\n\t\tProject:  demoProject,\n\t\tTemplate: missingTemplate,\n\t\tData:     map[string]any{},\n\t})"
+      "code": "client := polipagegin.ClientFrom(c)\n_, err := client.Render.PDF(c.Request.Context(), polipage.RenderInput{\n\tProject:  demoProject,\n\tTemplate: missingTemplate,\n\tData:     map[string]any{},\n})\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}"
     }
   ]
 }

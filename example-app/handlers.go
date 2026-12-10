@@ -177,7 +177,10 @@ func postDocumentHandler(c *gin.Context) {
 		_ = c.Error(err)
 		return
 	}
+	// "id" is the key the demo page reads to unlock the stored-document
+	// calls; "documentId" is the SDK's own name for it.
 	c.JSON(http.StatusOK, gin.H{
+		"id":         doc.DocumentID,
 		"documentId": doc.DocumentID,
 		"expiresAt":  doc.ExpiresAt,
 	})

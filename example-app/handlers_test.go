@@ -86,6 +86,25 @@ func TestRenderDemos_SendNoVersion(t *testing.T) {
 	}, gotBody)
 }
 
+func TestPostDocument_AnswersTheIDTheKitReads(t *testing.T) {
+	api := http.NewServeMux()
+	api.HandleFunc("POST /v1/render", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"documentId":"doc_1","expiresAt":"2026-10-27T00:00:00Z"}`))
+	})
+	r := newDemoServer(t, api)
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/documents", http.NoBody))
+
+	require.Equal(t, http.StatusOK, w.Code)
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	// The kit unlocks the stored-document calls from a string `id`.
+	assert.Equal(t, "doc_1", body["id"])
+	assert.Equal(t, "doc_1", body["documentId"])
+}
+
 // The fake API fails the test when called, so only gin's own unmatched-route
 // 404 passes, never an upstream 404 relayed by the error handler.
 func TestRemovedDemoRoutes_AreGone(t *testing.T) {
@@ -373,9 +392,10 @@ type demoManifest struct {
 	Version   string `json:"version"`
 	Docs      string `json:"docs"`
 	Calls     []struct {
-		ID    string `json:"id"`
-		Route string `json:"route"`
-		Code  string `json:"code"`
+		ID     string `json:"id"`
+		Method string `json:"method"`
+		Route  string `json:"route"`
+		Code   string `json:"code"`
 	} `json:"calls"`
 }
 
@@ -386,11 +406,6 @@ func readManifest(t *testing.T) demoManifest {
 	var m demoManifest
 	require.NoError(t, json.Unmarshal(raw, &m))
 	return m
-}
-
-// normalizeSpace collapses every run of whitespace to one space.
-func normalizeSpace(s string) string {
-	return strings.Join(strings.Fields(s), " ")
 }
 
 func TestDemoPage_ServesTheKitPageManifestAndKitFiles(t *testing.T) {
@@ -431,13 +446,13 @@ func TestDemoManifest_EveryCodeIsTheHandlersOwnSource(t *testing.T) {
 	m := readManifest(t)
 	source, err := os.ReadFile("handlers.go")
 	require.NoError(t, err)
-	normalizedSource := normalizeSpace(string(source))
 
 	require.Len(t, m.Calls, 9)
 	for _, call := range m.Calls {
 		t.Run(call.ID, func(t *testing.T) {
 			require.NotEmpty(t, strings.TrimSpace(call.Code))
-			assert.Contains(t, normalizedSource, normalizeSpace(call.Code))
+			// The snippet is the handler's body less its one tab of indentation.
+			assert.Contains(t, string(source), "\t"+strings.ReplaceAll(call.Code, "\n", "\n\t"))
 		})
 	}
 }
@@ -461,14 +476,9 @@ func TestDemoManifest_EveryRouteIsRegistered(t *testing.T) {
 		registered[route.Method+" "+route.Path] = true
 	}
 
-	methods := map[string]string{
-		"render-pdf": "GET", "render-stream": "GET", "render-file": "POST",
-		"document-store": "POST", "document-get": "GET", "document-preview": "GET",
-		"document-thumbnails": "GET", "document-delete": "DELETE", "error-not-found": "GET",
-	}
 	for _, call := range m.Calls {
 		route := strings.ReplaceAll(call.Route, "{id}", ":id")
-		assert.True(t, registered[methods[call.ID]+" "+route], "%s %s", methods[call.ID], route)
+		assert.True(t, registered[call.Method+" "+route], "%s %s", call.Method, route)
 	}
 }
 
@@ -482,7 +492,7 @@ func TestPoliDemoKit_EveryFileMatchesItsStamp(t *testing.T) {
 	require.NotEmpty(t, stamp.Files)
 
 	for name, want := range stamp.Files {
-		content, err := os.ReadFile(filepath.Join("static/poli-demo", name))
+		content, err := os.ReadFile(filepath.Join("static", "poli-demo", name))
 		require.NoError(t, err, name)
 		sum := sha256.Sum256(content)
 		assert.Equal(t, want, hex.EncodeToString(sum[:]), name)
