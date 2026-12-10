@@ -1,0 +1,197 @@
+---
+/*
+ * The home of an SDK or integration site (docs-site spec §12.7): the hero, a row of
+ * facts and the cards. Used by `index.mdx` with `template: splash`.
+ */
+import { changelogVersion } from './site-info.mjs';
+
+interface Fact {
+	label: string;
+	/** Left out for the Version fact: it is read from the site repository's `CHANGELOG.md`. */
+	value?: string;
+}
+
+interface Props {
+	crumb: string;
+	title: string;
+	lead: string;
+	/** The first is the primary button, the second the ghost one. */
+	actions: { text: string; href: string }[];
+	facts: Fact[];
+	cards: { title: string; description: string; href: string }[];
+}
+
+const { crumb, title, lead, actions, facts, cards } = Astro.props;
+const shownFacts = facts.map((fact) => ({
+	label: fact.label,
+	value: fact.value ?? (fact.label === 'Version' ? changelogVersion() : undefined),
+}));
+const missing = shownFacts.find((fact) => fact.value === undefined);
+if (missing) throw new Error(`The "${missing.label}" fact has no value`);
+---
+
+<div class="pp-home">
+	<section class="pp-hero">
+		<p class="pp-crumb">{crumb}</p>
+		<h1>{title}</h1>
+		<p class="pp-lead">{lead}</p>
+		<div class="pp-actions">
+			{
+				actions.map((action, index) => (
+					<a class:list={['pp-action', index === 0 ? 'primary' : 'ghost']} href={action.href}>
+						{action.text}
+					</a>
+				))
+			}
+		</div>
+	</section>
+
+	<dl class="pp-facts">
+		{
+			shownFacts.map((fact) => (
+				<div class="pp-fact">
+					<dt>{fact.label}</dt>
+					<dd>{fact.value}</dd>
+				</div>
+			))
+		}
+	</dl>
+
+	<ul class="pp-cards">
+		{
+			cards.map((card) => (
+				<li>
+					<a class="pp-card" href={card.href}>
+						<h2>{card.title}</h2>
+						<p>{card.description}</p>
+					</a>
+				</li>
+			))
+		}
+	</ul>
+</div>
+
+<style>
+	.pp-home {
+		display: grid;
+		gap: 2rem;
+		max-width: 60rem;
+		margin-inline: auto;
+		padding-block: 2rem;
+	}
+
+	.pp-crumb {
+		margin: 0;
+		color: var(--role-muted);
+		font-family: var(--font-family-mono);
+		font-size: var(--sl-text-sm);
+	}
+
+	.pp-hero h1 {
+		margin: 0.5rem 0 0;
+		color: var(--role-ink);
+		font-size: var(--sl-text-4xl);
+		line-height: 1.1;
+	}
+
+	.pp-lead {
+		max-width: 40rem;
+		margin: 1rem 0 0;
+		color: var(--role-muted);
+		font-size: var(--sl-text-lg);
+	}
+
+	.pp-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem;
+		margin-block-start: 1.5rem;
+	}
+
+	.pp-action {
+		padding: 0.5rem 1.25rem;
+		border-radius: 999px;
+		font-weight: 600;
+		text-decoration: none;
+	}
+
+	.pp-action.primary {
+		background: var(--role-action);
+		color: var(--role-on-action);
+	}
+
+	.pp-action.primary:hover {
+		background: var(--role-action-hover);
+	}
+
+	.pp-action.ghost {
+		border: 1px solid var(--role-line-ghost);
+		color: var(--role-ink);
+	}
+
+	.pp-facts {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+		gap: 1px;
+		margin: 0;
+		overflow: hidden;
+		border: 1px solid var(--role-line);
+		border-radius: 12px;
+		background: var(--role-line);
+	}
+
+	.pp-fact {
+		padding: 0.75rem 1rem;
+		background: var(--role-surface);
+	}
+
+	.pp-fact dt {
+		color: var(--role-muted);
+		font-size: var(--sl-text-xs);
+		text-transform: uppercase;
+	}
+
+	.pp-fact dd {
+		margin: 0.25rem 0 0;
+		color: var(--role-ink);
+		font-family: var(--font-family-mono);
+		font-size: var(--sl-text-sm);
+		overflow-wrap: anywhere;
+	}
+
+	.pp-cards {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+		gap: 1rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.pp-card {
+		display: block;
+		height: 100%;
+		padding: 1.25rem;
+		border: 1px solid var(--role-line);
+		border-radius: 14px;
+		background: var(--role-surface-raised);
+		color: var(--role-ink);
+		text-decoration: none;
+	}
+
+	.pp-card:hover {
+		border-color: var(--role-link);
+	}
+
+	.pp-card h2 {
+		margin: 0;
+		border: 0;
+		font-size: var(--sl-text-lg);
+	}
+
+	.pp-card p {
+		margin: 0.5rem 0 0;
+		color: var(--role-muted);
+		font-size: var(--sl-text-sm);
+	}
+</style>
