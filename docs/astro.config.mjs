@@ -9,6 +9,7 @@ import {
   enforcePageShape,
   canonicalSlugs,
 } from './src/preset/index.js';
+import { withTheme } from './src/preset/theme/with-theme.js';
 
 // The preset lives at docs/src/preset/. It's vendored from the
 // sdk-docs-preset reference repo; see docs/src/preset/README.md.
@@ -36,11 +37,13 @@ export default defineConfig({
   },
   integrations: [
     starlight(
-      polipagePreset({
-        profile: 'integration',
-        framework: 'Gin',
-        repo: 'poli-page/gin',
-      }),
+      withTheme(
+        polipagePreset({
+          profile: 'integration',
+          framework: 'Gin',
+          repo: 'poli-page/gin',
+        }),
+      ),
     ),
     // After starlight(), so Starlight uses this mdx() instead of its own.
     mdx({ optimize: true, remarkPlugins: lint }),
