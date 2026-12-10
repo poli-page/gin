@@ -85,23 +85,36 @@ func thumbnailOptions(c *gin.Context) (polipage.ThumbnailOptions, error) {
 // registerRoutes wires the demo routes of the Poli Page SDK demo
 // contract (GET /render/pdf, GET|DELETE /documents/:id,
 // GET /documents/:id/preview, GET /documents/:id/thumbnails,
-// GET /errors/not-found), a few extra SDK showcases, and the demo UI
-// assets. Handlers are paper-thin — pull the client off c, call one SDK
-// method, hand the result to a polipagegin helper, or queue the error
-// with c.Error for the middleware's error handler. Production handlers
+// GET /errors/not-found), a few extra SDK showcases, and the demo page
+// (see static/demo-manifest.json). Handlers are paper-thin — pull the
+// client off c, call one SDK method, hand the result to a polipagegin
+// helper, or queue the error with c.Error for the middleware's error
+// handler. Production handlers
 // in real Gin apps look the same, except that they do not let the
 // request choose the project or template (see demoInput).
 func registerRoutes(r *gin.Engine, assets embed.FS) {
-	// Demo dashboard at /. The HTML is the entry point; static/* serves
-	// the CSS and JS it references.
-	r.GET("/", func(c *gin.Context) {
-		c.FileFromFS("templates/demo.html", http.FS(assets))
-	})
-	staticFS, err := fs.Sub(assets, "static")
+	// The shared Poli Page demo page: the kit's page at /, its files under
+	// /poli-demo/ (vendored, never edited here) and the manifest it reads.
+	kitFS, err := fs.Sub(assets, "static/poli-demo")
 	if err != nil {
 		panic(err)
 	}
-	r.StaticFS("/static", http.FS(staticFS))
+	// FileFromFS would answer index.html with a redirect to ./, so the
+	// page and the manifest are read from the embedded files and sent whole.
+	serveEmbedded := func(fsys fs.FS, name, contentType string) gin.HandlerFunc {
+		return func(c *gin.Context) {
+			body, err := fs.ReadFile(fsys, name)
+			if err != nil {
+				_ = c.Error(err)
+				return
+			}
+			c.Header("Cache-Control", "no-store")
+			c.Data(http.StatusOK, contentType, body)
+		}
+	}
+	r.GET("/", serveEmbedded(kitFS, "index.html", "text/html; charset=utf-8"))
+	r.GET("/demo-manifest.json", serveEmbedded(assets, "static/demo-manifest.json", "application/json; charset=utf-8"))
+	r.StaticFS("/poli-demo", http.FS(kitFS))
 
 	r.GET("/render/pdf", renderPDFHandler)
 	r.GET("/render/stream", renderPDFStreamHandler)
@@ -164,7 +177,10 @@ func postDocumentHandler(c *gin.Context) {
 		_ = c.Error(err)
 		return
 	}
+	// "id" is the key the demo page reads to unlock the stored-document
+	// calls; "documentId" is the SDK's own name for it.
 	c.JSON(http.StatusOK, gin.H{
+		"id":         doc.DocumentID,
 		"documentId": doc.DocumentID,
 		"expiresAt":  doc.ExpiresAt,
 	})

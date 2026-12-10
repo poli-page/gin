@@ -1,9 +1,15 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -78,6 +84,25 @@ func TestRenderDemos_SendNoVersion(t *testing.T) {
 		"template": "welcome",
 		"data":     map[string]any{"name": "SDK Demo"},
 	}, gotBody)
+}
+
+func TestPostDocument_AnswersTheIDTheKitReads(t *testing.T) {
+	api := http.NewServeMux()
+	api.HandleFunc("POST /v1/render", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"documentId":"doc_1","expiresAt":"2026-10-27T00:00:00Z"}`))
+	})
+	r := newDemoServer(t, api)
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/documents", http.NoBody))
+
+	require.Equal(t, http.StatusOK, w.Code)
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	// The kit unlocks the stored-document calls from a string `id`.
+	assert.Equal(t, "doc_1", body["id"])
+	assert.Equal(t, "doc_1", body["documentId"])
 }
 
 // The fake API fails the test when called, so only gin's own unmatched-route
@@ -357,5 +382,119 @@ func TestThumbnailsDemo_RejectsOutOfRangeParametersWithJSON(t *testing.T) {
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
 			assert.NotEmpty(t, body["error"])
 		})
+	}
+}
+
+// demoManifest is the shape of static/demo-manifest.json that the tests read.
+type demoManifest struct {
+	Framework string `json:"framework"`
+	Package   string `json:"package"`
+	Version   string `json:"version"`
+	Docs      string `json:"docs"`
+	Calls     []struct {
+		ID     string `json:"id"`
+		Method string `json:"method"`
+		Route  string `json:"route"`
+		Code   string `json:"code"`
+	} `json:"calls"`
+}
+
+func readManifest(t *testing.T) demoManifest {
+	t.Helper()
+	raw, err := os.ReadFile("static/demo-manifest.json")
+	require.NoError(t, err)
+	var m demoManifest
+	require.NoError(t, json.Unmarshal(raw, &m))
+	return m
+}
+
+func TestDemoPage_ServesTheKitPageManifestAndKitFiles(t *testing.T) {
+	r := newDemoServer(t, http.NewServeMux())
+
+	for _, tc := range []struct {
+		path        string
+		contentType string
+		contains    string
+	}{
+		{"/", "text/html", `<base href="/poli-demo/"`},
+		{"/demo-manifest.json", "application/json", `"framework": "Gin"`},
+		{"/poli-demo/demo.js", "text/javascript", "/demo-manifest.json"},
+		{"/poli-demo/demo.css", "text/css", "midnight"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.path, http.NoBody))
+
+			assert.Equal(t, http.StatusOK, w.Code)
+			assert.Contains(t, w.Header().Get("Content-Type"), tc.contentType)
+			assert.Contains(t, w.Body.String(), tc.contains)
+		})
+	}
+}
+
+func TestDemoPage_DropsTheOldPage(t *testing.T) {
+	r := newDemoServer(t, http.NewServeMux())
+
+	for _, path := range []string{"/static/demo.js", "/static/demo.css"} {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, http.NoBody))
+		assert.Equal(t, http.StatusNotFound, w.Code, path)
+	}
+}
+
+func TestDemoManifest_EveryCodeIsTheHandlersOwnSource(t *testing.T) {
+	m := readManifest(t)
+	source, err := os.ReadFile("handlers.go")
+	require.NoError(t, err)
+
+	require.Len(t, m.Calls, 9)
+	for _, call := range m.Calls {
+		t.Run(call.ID, func(t *testing.T) {
+			require.NotEmpty(t, strings.TrimSpace(call.Code))
+			// The snippet is the handler's body less its one tab of indentation.
+			assert.Contains(t, string(source), "\t"+strings.ReplaceAll(call.Code, "\n", "\n\t"))
+		})
+	}
+}
+
+func TestDemoManifest_VersionIsThePinnedPackageVersion(t *testing.T) {
+	m := readManifest(t)
+	gomod, err := os.ReadFile("go.mod")
+	require.NoError(t, err)
+
+	pin := regexp.MustCompile(`(?m)^\s*` + regexp.QuoteMeta(m.Package) + ` v(\S+)\s*$`).FindSubmatch(gomod)
+	require.NotNil(t, pin, "go.mod does not require %s", m.Package)
+	assert.Equal(t, string(pin[1]), m.Version)
+	assert.Equal(t, "Gin", m.Framework)
+	assert.Equal(t, "https://poli-page.github.io/gin/", m.Docs)
+}
+
+func TestDemoManifest_EveryRouteIsRegistered(t *testing.T) {
+	m := readManifest(t)
+	registered := map[string]bool{}
+	for _, route := range newDemoServer(t, http.NewServeMux()).Routes() {
+		registered[route.Method+" "+route.Path] = true
+	}
+
+	for _, call := range m.Calls {
+		route := strings.ReplaceAll(call.Route, "{id}", ":id")
+		assert.True(t, registered[call.Method+" "+route], "%s %s", call.Method, route)
+	}
+}
+
+func TestPoliDemoKit_EveryFileMatchesItsStamp(t *testing.T) {
+	raw, err := os.ReadFile("static/poli-demo/STAMP.json")
+	require.NoError(t, err)
+	var stamp struct {
+		Files map[string]string `json:"files"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &stamp))
+	require.NotEmpty(t, stamp.Files)
+
+	for name, want := range stamp.Files {
+		content, err := os.ReadFile(filepath.Join("static", "poli-demo", name))
+		require.NoError(t, err, name)
+		sum := sha256.Sum256(content)
+		assert.Equal(t, want, hex.EncodeToString(sum[:]), name)
 	}
 }

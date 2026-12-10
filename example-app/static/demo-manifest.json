@@ -1,0 +1,123 @@
+{
+  "framework": "Gin",
+  "package": "github.com/poli-page/sdk-go",
+  "version": "0.17.0",
+  "docs": "https://poli-page.github.io/gin/",
+  "calls": [
+    {
+      "id": "render-pdf",
+      "group": "Render",
+      "label": "PDF",
+      "call": "Render.PDF",
+      "method": "GET",
+      "route": "/render/pdf",
+      "fields": [
+        "project",
+        "template",
+        "name"
+      ],
+      "code": "client := polipagegin.ClientFrom(c)\npdf, err := client.Render.PDF(c.Request.Context(), demoInput(c))\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}\npolipagegin.PDF(c, pdf, polipagegin.PDFOptions{Filename: \"welcome.pdf\", Inline: true})"
+    },
+    {
+      "id": "render-stream",
+      "group": "Render",
+      "label": "Stream",
+      "call": "Render.PDFStream",
+      "method": "GET",
+      "route": "/render/stream",
+      "fields": [
+        "project",
+        "template",
+        "name"
+      ],
+      "code": "client := polipagegin.ClientFrom(c)\nbody, err := client.Render.PDFStream(c.Request.Context(), demoInput(c))\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}\ndefer func() { _ = body.Close() }()\npolipagegin.PDFStream(c, body, polipagegin.PDFOptions{Filename: \"welcome.pdf\", Inline: true})"
+    },
+    {
+      "id": "render-file",
+      "group": "Render",
+      "label": "File",
+      "call": "polipage.RenderToFile",
+      "method": "POST",
+      "route": "/render/file",
+      "fields": [
+        "project",
+        "template",
+        "name"
+      ],
+      "code": "client := polipagegin.ClientFrom(c)\npath := filepath.Join(\"output\", \"welcome.pdf\")\nif err := polipage.RenderToFile(c.Request.Context(), client, demoInput(c), path); err != nil {\n\t_ = c.Error(err)\n\treturn\n}"
+    },
+    {
+      "id": "document-store",
+      "group": "Documents",
+      "label": "Store",
+      "call": "Render.Document",
+      "method": "POST",
+      "route": "/documents",
+      "fields": [
+        "project",
+        "template",
+        "name"
+      ],
+      "code": "client := polipagegin.ClientFrom(c)\ndoc, err := client.Render.Document(c.Request.Context(), demoInput(c))\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}\n// \"id\" is the key the demo page reads to unlock the stored-document\n// calls; \"documentId\" is the SDK's own name for it.\nc.JSON(http.StatusOK, gin.H{\n\t\"id\":         doc.DocumentID,\n\t\"documentId\": doc.DocumentID,\n\t\"expiresAt\":  doc.ExpiresAt,\n})",
+      "storesDocument": true
+    },
+    {
+      "id": "document-get",
+      "group": "Documents",
+      "label": "Get",
+      "call": "Documents.Get",
+      "method": "GET",
+      "route": "/documents/{id}",
+      "fields": [],
+      "code": "client := polipagegin.ClientFrom(c)\ndoc, err := client.Documents.Get(c.Request.Context(), c.Param(\"id\"))\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}\npolipagegin.DocumentRedirect(c, doc)",
+      "needsDocument": true
+    },
+    {
+      "id": "document-preview",
+      "group": "Documents",
+      "label": "Preview",
+      "call": "Documents.Preview",
+      "method": "GET",
+      "route": "/documents/{id}/preview",
+      "fields": [],
+      "code": "client := polipagegin.ClientFrom(c)\nresult, err := client.Documents.Preview(c.Request.Context(), c.Param(\"id\"))\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}\npolipagegin.Preview(c, result.HTML)",
+      "needsDocument": true
+    },
+    {
+      "id": "document-thumbnails",
+      "group": "Documents",
+      "label": "Thumbnails",
+      "call": "Documents.Thumbnails",
+      "method": "GET",
+      "route": "/documents/{id}/thumbnails",
+      "fields": [
+        "width",
+        "format"
+      ],
+      "code": "opts, err := thumbnailOptions(c)\nif err != nil {\n\tc.JSON(http.StatusBadRequest, gin.H{\"error\": err.Error()})\n\treturn\n}\nclient := polipagegin.ClientFrom(c)\nthumbs, err := client.Documents.Thumbnails(c.Request.Context(), c.Param(\"id\"), opts)\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}\nc.JSON(http.StatusOK, gin.H{\"thumbnails\": thumbs})",
+      "needsDocument": true
+    },
+    {
+      "id": "document-delete",
+      "group": "Documents",
+      "label": "Delete",
+      "call": "Documents.Delete",
+      "method": "DELETE",
+      "route": "/documents/{id}",
+      "fields": [],
+      "code": "client := polipagegin.ClientFrom(c)\nif err := client.Documents.Delete(c.Request.Context(), c.Param(\"id\")); err != nil {\n\t_ = c.Error(err)\n\treturn\n}\nc.Status(http.StatusNoContent)",
+      "needsDocument": true,
+      "deletesDocument": true
+    },
+    {
+      "id": "error-not-found",
+      "group": "Errors",
+      "label": "Not found",
+      "call": "Render.PDF",
+      "method": "GET",
+      "route": "/errors/not-found",
+      "fields": [],
+      "code": "client := polipagegin.ClientFrom(c)\n_, err := client.Render.PDF(c.Request.Context(), polipage.RenderInput{\n\tProject:  demoProject,\n\tTemplate: missingTemplate,\n\tData:     map[string]any{},\n})\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}"
+    }
+  ]
+}
