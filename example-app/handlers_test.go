@@ -1,9 +1,15 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -357,5 +363,128 @@ func TestThumbnailsDemo_RejectsOutOfRangeParametersWithJSON(t *testing.T) {
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
 			assert.NotEmpty(t, body["error"])
 		})
+	}
+}
+
+// demoManifest is the shape of static/demo-manifest.json that the tests read.
+type demoManifest struct {
+	Framework string `json:"framework"`
+	Package   string `json:"package"`
+	Version   string `json:"version"`
+	Docs      string `json:"docs"`
+	Calls     []struct {
+		ID    string `json:"id"`
+		Route string `json:"route"`
+		Code  string `json:"code"`
+	} `json:"calls"`
+}
+
+func readManifest(t *testing.T) demoManifest {
+	t.Helper()
+	raw, err := os.ReadFile("static/demo-manifest.json")
+	require.NoError(t, err)
+	var m demoManifest
+	require.NoError(t, json.Unmarshal(raw, &m))
+	return m
+}
+
+// normalizeSpace collapses every run of whitespace to one space.
+func normalizeSpace(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}
+
+func TestDemoPage_ServesTheKitPageManifestAndKitFiles(t *testing.T) {
+	r := newDemoServer(t, http.NewServeMux())
+
+	for _, tc := range []struct {
+		path        string
+		contentType string
+		contains    string
+	}{
+		{"/", "text/html", `<base href="/poli-demo/"`},
+		{"/demo-manifest.json", "application/json", `"framework": "Gin"`},
+		{"/poli-demo/demo.js", "text/javascript", "/demo-manifest.json"},
+		{"/poli-demo/demo.css", "text/css", "midnight"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.path, http.NoBody))
+
+			assert.Equal(t, http.StatusOK, w.Code)
+			assert.Contains(t, w.Header().Get("Content-Type"), tc.contentType)
+			assert.Contains(t, w.Body.String(), tc.contains)
+		})
+	}
+}
+
+func TestDemoPage_DropsTheOldPage(t *testing.T) {
+	r := newDemoServer(t, http.NewServeMux())
+
+	for _, path := range []string{"/static/demo.js", "/static/demo.css"} {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, http.NoBody))
+		assert.Equal(t, http.StatusNotFound, w.Code, path)
+	}
+}
+
+func TestDemoManifest_EveryCodeIsTheHandlersOwnSource(t *testing.T) {
+	m := readManifest(t)
+	source, err := os.ReadFile("handlers.go")
+	require.NoError(t, err)
+	normalizedSource := normalizeSpace(string(source))
+
+	require.Len(t, m.Calls, 9)
+	for _, call := range m.Calls {
+		t.Run(call.ID, func(t *testing.T) {
+			require.NotEmpty(t, strings.TrimSpace(call.Code))
+			assert.Contains(t, normalizedSource, normalizeSpace(call.Code))
+		})
+	}
+}
+
+func TestDemoManifest_VersionIsThePinnedPackageVersion(t *testing.T) {
+	m := readManifest(t)
+	gomod, err := os.ReadFile("go.mod")
+	require.NoError(t, err)
+
+	pin := regexp.MustCompile(`(?m)^\s*` + regexp.QuoteMeta(m.Package) + ` v(\S+)\s*$`).FindSubmatch(gomod)
+	require.NotNil(t, pin, "go.mod does not require %s", m.Package)
+	assert.Equal(t, string(pin[1]), m.Version)
+	assert.Equal(t, "Gin", m.Framework)
+	assert.Equal(t, "https://poli-page.github.io/gin/", m.Docs)
+}
+
+func TestDemoManifest_EveryRouteIsRegistered(t *testing.T) {
+	m := readManifest(t)
+	registered := map[string]bool{}
+	for _, route := range newDemoServer(t, http.NewServeMux()).Routes() {
+		registered[route.Method+" "+route.Path] = true
+	}
+
+	methods := map[string]string{
+		"render-pdf": "GET", "render-stream": "GET", "render-file": "POST",
+		"document-store": "POST", "document-get": "GET", "document-preview": "GET",
+		"document-thumbnails": "GET", "document-delete": "DELETE", "error-not-found": "GET",
+	}
+	for _, call := range m.Calls {
+		route := strings.ReplaceAll(call.Route, "{id}", ":id")
+		assert.True(t, registered[methods[call.ID]+" "+route], "%s %s", methods[call.ID], route)
+	}
+}
+
+func TestPoliDemoKit_EveryFileMatchesItsStamp(t *testing.T) {
+	raw, err := os.ReadFile("static/poli-demo/STAMP.json")
+	require.NoError(t, err)
+	var stamp struct {
+		Files map[string]string `json:"files"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &stamp))
+	require.NotEmpty(t, stamp.Files)
+
+	for name, want := range stamp.Files {
+		content, err := os.ReadFile(filepath.Join("static/poli-demo", name))
+		require.NoError(t, err, name)
+		sum := sha256.Sum256(content)
+		assert.Equal(t, want, hex.EncodeToString(sum[:]), name)
 	}
 }

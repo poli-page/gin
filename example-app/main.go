@@ -54,15 +54,11 @@ func newRouter(cfg polipagegin.Config) (*gin.Engine, error) {
 	return r, nil
 }
 
-// assets bundles the demo dashboard's static files into the binary so a
-// single `go run .` (or built binary) serves the UI without an external
-// asset directory.
+// assets bundles the demo page's files (the vendored poli-demo kit and
+// the manifest) into the binary so a single `go run .` (or built binary)
+// serves the UI without an external asset directory.
 //
-// Note: //go:embed fails at compile time if any named directory is
-// empty; both templates/ and static/ must contain at least one file
-// before this compiles.
-//
-//go:embed templates static
+//go:embed static
 var assets embed.FS
 
 // dotEnvFile is the dev-time convenience file the example app reads at

@@ -19,7 +19,7 @@ type PDFOptions struct {
 	// to "document.pdf".
 	Filename string
 	// Inline picks "inline" instead of "attachment". Useful when the
-	// response is rendered inside an <iframe> (the demo dashboard does
+	// response is rendered inside an <iframe> (the demo page does
 	// this) so the browser views the PDF in place instead of triggering
 	// a download.
 	Inline bool
