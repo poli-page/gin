@@ -4,6 +4,9 @@ All notable changes to `poli-page/gin` are documented here. Format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- Example app: `GET /render/pdf`, `GET /render/stream`, `POST /render/file` and `POST /documents` take the optional query parameters `project`, `template` and `name` (defaults `getting-started`, `welcome` and `SDK Demo`; an empty value uses the default). `GET /documents/{id}/thumbnails` takes `width` (64 to 1200, default 200) and `format` (`png`, `jpeg` or `webp`) and answers `400` with a JSON error for any other value. Demo only: a real app should not let the request choose the project or template.
+
 ## [0.17.0] - 2026-12-01
 
 Requires `github.com/poli-page/sdk-go` 0.17 and passes the Poli Page API contract v0.17.0. There was no 0.16: the module shares its major.minor with the Poli Page API and had nothing to ship for that minor.
