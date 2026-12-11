@@ -19,8 +19,8 @@ export const canonicalSlugsNoHome = function (options = {}) {
     if (!cached || cached.key !== key) {
       const pages = listMdxPages(docsRoot);
       const repoHasMigrationGuide = existsSync(join(dirname(file.cwd), 'MIGRATION.md'));
-      const errs = lintCanonicalSlugs([HOME, ...pages], { profile, repoHasMigrationGuide }).filter(
-        (e) => !(e.file === HOME && !pages.includes(HOME)),
+      const errs = lintCanonicalSlugs(pages, { profile, repoHasMigrationGuide }).filter(
+        (e) => !(e.rule === 'required-page' && e.file === HOME),
       );
       cached = { key, pages: new Set(pages), errs };
     }
