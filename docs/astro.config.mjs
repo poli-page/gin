@@ -50,6 +50,7 @@ export default defineConfig({
       ),
     ),
     // After starlight(), so Starlight uses this mdx() instead of its own.
-    mdx({ optimize: true, remarkPlugins: lint }),
+    // gfm: true because Astro 6 no longer turns GFM on for a standalone mdx().
+    mdx({ optimize: true, gfm: true, remarkPlugins: lint }),
   ],
 });
