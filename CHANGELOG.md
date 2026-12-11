@@ -8,7 +8,7 @@ All notable changes to `poli-page/gin` are documented here. Format follows [Keep
 - Example app: `GET /render/pdf`, `GET /render/stream`, `POST /render/file` and `POST /documents` take the optional query parameters `project`, `template` and `name` (defaults `getting-started`, `welcome` and `SDK Demo`; an empty value uses the default). `GET /documents/{id}/thumbnails` takes `width` (64 to 1200, default 200) and `format` (`png`, `jpeg` or `webp`) and answers `400` with a JSON error for any other value. Demo only: a real app should not let the request choose the project or template.
 
 ### Changed
-- Example app: the demo page is the shared Poli Page demo explorer (vendored in `example-app/static/poli-demo/`), served at `GET /` with its manifest at `GET /demo-manifest.json`; the code it shows for each call is the handler's own SDK code, checked by a test. The old dashboard and its `/static` files are gone. `POST /documents` also answers the document's `id` (next to `documentId`), which the page reads to unlock the calls that need a stored document.
+- Example app: the demo page is the shared Poli Page demo explorer (vendored in `example-app/static/poli-demo/`), served at `GET /` with its manifest at `GET /demo-manifest.json`; the code it shows for each call is the handler's own SDK code, checked by a test. The manifest also carries `setup`, the client and middleware wiring of `newRouter`, checked against `main.go` by a test. The old dashboard and its `/static` files are gone. `POST /documents` also answers the document's `id` (next to `documentId`), which the page reads to unlock the calls that need a stored document.
 
 ## [0.17.0] - 2026-12-01
 

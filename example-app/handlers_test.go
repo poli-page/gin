@@ -391,6 +391,7 @@ type demoManifest struct {
 	Package   string `json:"package"`
 	Version   string `json:"version"`
 	Docs      string `json:"docs"`
+	Setup     string `json:"setup"`
 	Calls     []struct {
 		ID     string `json:"id"`
 		Method string `json:"method"`
@@ -455,6 +456,18 @@ func TestDemoManifest_EveryCodeIsTheHandlersOwnSource(t *testing.T) {
 			assert.Contains(t, string(source), "\t"+strings.ReplaceAll(call.Code, "\n", "\n\t"))
 		})
 	}
+}
+
+func TestDemoManifest_SetupIsTheRoutersOwnSource(t *testing.T) {
+	m := readManifest(t)
+	source, err := os.ReadFile("main.go")
+	require.NoError(t, err)
+
+	require.NotEmpty(t, strings.TrimSpace(m.Setup))
+	// The snippet is newRouter's body less its one tab of indentation
+	// (blank lines carry none).
+	indented := strings.ReplaceAll("\t"+strings.ReplaceAll(m.Setup, "\n", "\n\t"), "\t\n", "\n")
+	assert.Contains(t, string(source), indented)
 }
 
 func TestDemoManifest_VersionIsThePinnedPackageVersion(t *testing.T) {

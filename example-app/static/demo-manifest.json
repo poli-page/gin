@@ -3,6 +3,7 @@
   "package": "github.com/poli-page/sdk-go",
   "version": "0.17.0",
   "docs": "https://poli-page.github.io/gin/",
+  "setup": "client := polipage.NewClient(cfg.Options()...)\n\nr := gin.New()\nr.Use(\n\tgin.Logger(),\n\tgin.Recovery(),\n\tpolipagegin.Middleware(client),\n)",
   "calls": [
     {
       "id": "render-pdf",
