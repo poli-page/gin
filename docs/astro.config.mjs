@@ -7,8 +7,8 @@ import { unified } from '@astrojs/markdown-remark';
 import {
   polipagePreset,
   enforcePageShape,
-  canonicalSlugs,
 } from './src/preset/index.js';
+import { canonicalSlugsNoHome } from './src/lint/canonical-slugs-no-home.js';
 import { withTheme } from './src/preset/theme/with-theme.js';
 
 // The preset lives at docs/src/preset/. It's vendored from the
@@ -19,23 +19,18 @@ import { withTheme } from './src/preset/theme/with-theme.js';
 // replaces the preset's own `styles/poli-page.css` with it.
 const presetRoot = fileURLToPath(new URL('./src/preset', import.meta.url));
 
-// The home's RepoHome emits its own <h1>, so the home drops Starlight's page
-// title (src/components/PageTitle.astro). The vendored theme cannot be edited,
-// so the override is added here, on top of what `withTheme` returns.
-const withPageTitle = (config) => ({
-  ...config,
-  components: { ...config.components, PageTitle: './src/components/PageTitle.astro' },
-});
-
-// The page-set lint, with the integration profile. It goes in both places:
+// The page-set lint, with the integration profile (the preset's canonical-slugs
+// lint minus its `index.mdx` requirement: the site has no home page). It goes in both places:
 // `markdown.processor` lints `.md` pages, `mdx()` lints `.mdx` pages.
-const lint = [enforcePageShape, [canonicalSlugs, { profile: 'integration' }]];
+const lint = [enforcePageShape, [canonicalSlugsNoHome, { profile: 'integration' }]];
 
 // Run `astro build` from this folder (`npm run build` in docs/): the preset
 // and the lint read the pages from the working directory.
 export default defineConfig({
   site: 'https://poli-page.github.io',
   base: '/gin',
+  // The site has no home page: its root opens the Install page.
+  redirects: { '/': '/gin/getting-started/install/' },
   vite: {
     resolve: {
       alias: { '@preset': presetRoot },
@@ -45,7 +40,7 @@ export default defineConfig({
     processor: unified({ remarkPlugins: lint }),
   },
   integrations: [
-    starlight(withPageTitle(
+    starlight(
       withTheme(
         polipagePreset({
           profile: 'integration',
@@ -53,7 +48,7 @@ export default defineConfig({
           repo: 'poli-page/gin',
         }),
       ),
-    )),
+    ),
     // After starlight(), so Starlight uses this mdx() instead of its own.
     mdx({ optimize: true, remarkPlugins: lint }),
   ],
