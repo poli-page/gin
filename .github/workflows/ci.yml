@@ -54,7 +54,7 @@ jobs:
           working-directory: example-app
       - name: API contract
         id: contract
-        uses: poli-page/api-contract@46f756fbed20bffb101f126a1b8eb358c94cab6c # v0.20.0
+        uses: poli-page/api-contract@83883283b370308179f3ca612c236e389cbe380d # v0.22.0
       - name: Unit tests (race)
         env:
           CI: 'true'
