@@ -1,5 +1,5 @@
 /*
- * What `Header.astro` and `RepoHome.astro` know about the 19 SDK and integration sites:
+ * What `Header.astro` knows about the 19 SDK and integration sites:
  * the sites themselves, which one this build is, and the version its changelog names.
  * A plain ES module with only `node:` imports, as `with-theme.js` is.
  */

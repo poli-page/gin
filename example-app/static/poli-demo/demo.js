@@ -44,6 +44,8 @@ const state = {
 	values: new Map(),
 	busy: false,
 	pdfUrl: null,
+	setup: '',
+	tab: 'call',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -135,13 +137,132 @@ function requestUrl(call) {
 	return search ? `${route}?${search}` : route;
 }
 
+// One tokenizer for every language of the snippets: a string, a comment, a word (a
+// keyword or not, so digits inside a name stay out of the numbers) or a number. A `#`
+// opens a comment only at the start of a line or after a space, so `a#b` and a `#` or
+// `//` inside a string stay code.
+const KEYWORDS = new Set(
+	(
+		'abstract as async await break case catch class const continue def defer do else elif end ' +
+		'enum export extends false final finally fn for from func function go if impl import in ' +
+		'interface lambda let match mod mut namespace new nil null package private protected ' +
+		'pub public raise range return self static struct super switch this throw true try type ' +
+		'undefined use using var void while with yield None True False'
+	).split(' ')
+);
+const CODE_TOKEN =
+	/(?<comment>\/\/[^\n]*|\/\*[\s\S]*?\*\/|(?<=^|\s)#[^\n]*)|(?<string>'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`[^`]*`)|(?<word>[A-Za-z_$][\w$]*)|(?<number>\d+(?:\.\d+)?)/gm;
+
+function tokenKind({ comment, string, word, number }) {
+	if (comment) return 'comment';
+	if (string) return 'string';
+	if (number) return 'number';
+	return KEYWORDS.has(word) ? 'keyword' : null;
+}
+
+function highlightCode(text) {
+	const fragment = document.createDocumentFragment();
+	let last = 0;
+	for (const match of text.matchAll(CODE_TOKEN)) {
+		const kind = tokenKind(match.groups);
+		if (!kind) continue;
+		fragment.append(
+			text.slice(last, match.index),
+			el('span', { className: `tok-${kind}`, text: match[0] })
+		);
+		last = match.index + match[0].length;
+	}
+	fragment.append(text.slice(last));
+	return fragment;
+}
+
+function copyButton(code) {
+	const button = el('button', {
+		type: 'button',
+		className: 'code-copy',
+		'data-copy': true,
+		text: 'Copy',
+	});
+	let reset;
+	button.addEventListener('click', async () => {
+		try {
+			await navigator.clipboard.writeText(code);
+		} catch {
+			return;
+		}
+		button.textContent = 'Copied';
+		clearTimeout(reset);
+		reset = setTimeout(() => {
+			button.textContent = 'Copy';
+		}, 1500);
+	});
+	return button;
+}
+
+// The tabs follow the ARIA tabs pattern: one tab in the tab order, the arrow keys move and select.
+function codeTabs(tabs) {
+	const list = el('div', { role: 'tablist' });
+	for (const [index, name] of tabs.entries()) {
+		const selected = name === state.tab;
+		const tab = el('button', {
+			type: 'button',
+			role: 'tab',
+			id: `code-tab-${name}`,
+			'aria-controls': 'code-panel',
+			className: 'code-tab',
+			'aria-selected': String(selected),
+			tabindex: selected ? '0' : '-1',
+			text: name === 'call' ? 'call' : 'client setup',
+		});
+		// Rebuilding the bar removes the button that had focus: put it back on the new one.
+		tab.addEventListener('click', () => chooseTab(name, true));
+		tab.addEventListener('keydown', (event) => {
+			const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+			if (!step) return;
+			event.preventDefault();
+			chooseTab(tabs[(index + step + tabs.length) % tabs.length], true);
+		});
+		list.append(tab);
+	}
+	return list;
+}
+
+function chooseTab(name, focus = false) {
+	state.tab = name;
+	renderCode();
+	if (focus) document.querySelector('#code [role="tab"][aria-selected="true"]').focus();
+}
+
 function renderCode() {
 	const call = selectedCall();
 	const root = $('code');
 	root.replaceChildren();
 	if (!call) return;
+	const tabs = state.setup ? ['call', 'setup'] : ['call'];
+	if (!tabs.includes(state.tab)) state.tab = 'call';
+	const code = state.tab === 'setup' ? state.setup : call.code;
 	root.append(
-		el('pre', { className: 'code', text: call.code }),
+		el(
+			'div',
+			{ className: 'code-block' },
+			el(
+				'div',
+				{ className: 'code-bar' },
+				codeTabs(tabs),
+				...(navigator.clipboard ? [copyButton(code)] : [])
+			),
+			el(
+				'pre',
+				{
+					className: 'code',
+					id: 'code-panel',
+					role: 'tabpanel',
+					'aria-labelledby': `code-tab-${state.tab}`,
+					tabindex: '0',
+				},
+				highlightCode(code)
+			)
+		),
 		el('div', { className: 'request', text: `${call.method} ${requestUrl(call)}` })
 	);
 }
@@ -449,6 +570,7 @@ async function start() {
 	$('package').textContent = `${manifest.package} ${manifest.version}`;
 	$('docs').setAttribute('href', manifest.docs);
 	state.calls = manifest.calls;
+	state.setup = typeof manifest.setup === 'string' ? manifest.setup : '';
 	state.selectedId = manifest.calls[0]?.id ?? null;
 	renderCalls();
 	renderCode();
