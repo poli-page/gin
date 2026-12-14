@@ -9,6 +9,7 @@ All notable changes to `poli-page/gin` are documented here. Format follows [Keep
 
 ### Changed
 - Example app: the demo page is the shared Poli Page demo explorer (vendored in `example-app/static/poli-demo/`), served at `GET /` with its manifest at `GET /demo-manifest.json`; the code it shows for each call is the handler's own SDK code, checked by a test. The manifest also carries `setup`, the client and middleware wiring of `newRouter`, checked against `main.go` by a test. The old dashboard and its `/static` files are gone. `POST /documents` also answers the document's `id` (next to `documentId`), which the page reads to unlock the calls that need a stored document.
+- `go.mod` and `example-app/go.mod` require `github.com/poli-page/sdk-go` `v0.19.0` (was `v0.17.0`); the example app's demo page shows `v0.19.0`.
 
 ## [0.17.0] - 2026-12-01
 
