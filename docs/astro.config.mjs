@@ -51,7 +51,9 @@ export default defineConfig({
       ),
     ),
     // After starlight(), so Starlight uses this mdx() instead of its own.
-    // gfm: true because Astro 6 no longer turns GFM on for a standalone mdx().
+    // gfm: true keeps GFM (tables) on for .mdx pages explicitly: Astro 6 stopped
+    // turning it on for a standalone mdx(); with @astrojs/mdx 8 the tables render
+    // either way, so this only pins it.
     mdx({ optimize: true, gfm: true }),
   ],
 });
