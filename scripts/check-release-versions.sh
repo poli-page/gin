@@ -10,11 +10,9 @@
 #   - fails unless go.mod and example-app/go.mod require
 #     github.com/poli-page/sdk-go at a stable vX.Y.Z with the release's
 #     major.minor, and neither replaces it;
-#   - reads the contract commit pinned in .github/workflows/ci.yml (never its
-#     `# vX.Y.Z` comment, and never a commented-out line), fails unless every
-#     workflow that pins the contract pins that same commit, lists the
-#     contract repository's tags, and fails unless that commit carries a
-#     stable tag vX.Y.Z with the release's major.minor.
+#   - reads the contract commit pinned in api-contract.pin (never its `vX.Y.Z`
+#     label), lists the contract repository's tags, and fails unless that
+#     commit carries a stable tag vX.Y.Z with the release's major.minor.
 # Patch numbers are free.
 #
 # A Go release is the pushed tag itself, so run this before pushing the tag
@@ -25,8 +23,6 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-WORKFLOWS="$REPO_ROOT/.github/workflows"
-WORKFLOW="$WORKFLOWS/ci.yml"
 REMOTE="${API_CONTRACT_REMOTE:-https://github.com/poli-page/api-contract.git}"
 SDK_MODULE="github.com/poli-page/sdk-go"
 
@@ -82,27 +78,9 @@ for manifest in go.mod example-app/go.mod; do
 done
 echo "$SDK_MODULE v$release_minor.x is required, matching release v$version"
 
-# The contract commits a workflow pins, one per line. Commented-out lines are
-# skipped, so an old or a draft pin in a comment never counts.
-contract_pins() {
-  sed -n -e '/^[[:space:]]*#/d' \
-    -e 's|.*uses:[[:space:]]*poli-page/api-contract@\([0-9a-f]\{40\}\).*|\1|p' "$1"
-}
-
-contract_sha="$(contract_pins "$WORKFLOW" | head -n 1)"
-[ -n "$contract_sha" ] || fail "no poli-page/api-contract pin found in .github/workflows/ci.yml"
-
-# ci-tip.yml (and any other workflow) runs the same contract: a second pin
-# that differs would test the release against another contract version.
-for wf in "$WORKFLOWS"/*.yml "$WORKFLOWS"/*.yaml; do
-  [ -f "$wf" ] || continue
-  while IFS= read -r pin; do
-    [ -n "$pin" ] || continue
-    if [ "$pin" != "$contract_sha" ]; then
-      fail ".github/workflows/$(basename "$wf") pins the API contract ${pin:0:8}, but .github/workflows/ci.yml pins ${contract_sha:0:8}: pin the same commit in every workflow"
-    fi
-  done <<<"$(contract_pins "$wf")"
-done
+# The first line of api-contract.pin: "<40-hex commit> vX.Y.Z", read by every workflow that runs the contract.
+contract_sha="$(sed -n '1s/^\([0-9a-f]\{40\}\) v[0-9][0-9A-Za-z.-]*$/\1/p' "$REPO_ROOT/api-contract.pin" 2>/dev/null || true)"
+[ -n "$contract_sha" ] || fail "api-contract.pin: the first line must be '<40-hex commit> vX.Y.Z'"
 
 tags="$(git ls-remote --tags "$REMOTE")" || fail "cannot list the tags of $REMOTE"
 

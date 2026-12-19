@@ -41,7 +41,7 @@ go test -race ./...
 
 ### Contract tests
 
-`example-app/contract_test.go` runs the integration cases (`impl.*`) of the [Poli Page API contract](https://github.com/poli-page/api-contract) against the example app. CI runs them against the contract version pinned in `.github/workflows/ci.yml`. Locally, download `contract.json` from that version and run, from `example-app/`:
+`example-app/contract_test.go` runs the integration cases (`impl.*`) of the [Poli Page API contract](https://github.com/poli-page/api-contract) against the example app. CI runs them against the contract version pinned in `api-contract.pin`. Locally, download `contract.json` from that version and run, from `example-app/`:
 
 ```bash
 POLI_CONTRACT=<path to contract.json> go test ./...
@@ -90,14 +90,14 @@ What the module ships: the tracked files of the repository root and its packages
 
 `github.com/poli-page/gin` shares its major.minor with the Poli Page API: module `0.17.x` talks to API `0.17`, passes the [API contract](https://github.com/poli-page/api-contract) `v0.17.0`, and requires `github.com/poli-page/sdk-go` of the same minor (`v0.17.0` in both `go.mod` files). A `go.mod` requirement is a minimum and cannot cap the version, so the README asks users to keep the SDK on `0.17.x`. Patch numbers are free: a fix to the module alone is a patch, whatever the API's or the SDK's patch. A change of the API contract, a new feature, and a raise of the minimum Go or Gin version are each a minor. The module may skip minors when it has nothing to ship for one; there was no `0.12`, no `0.14` and no `0.16`.
 
-`scripts/check-release-versions.sh vX.Y.Z` refuses a version whose major.minor differs from the contract version pinned in `.github/workflows/ci.yml` (a stable contract tag on the pinned commit, never the comment next to it or a commented-out line; every workflow that pins the contract must pin the same commit) or from the `github.com/poli-page/sdk-go` requirement in `go.mod` and `example-app/go.mod`, and names both versions. It also refuses a version with no `## [X.Y.Z] - ` section in `CHANGELOG.md`. A pushed tag publishes the module, so run it before tagging (step 4 below); the Release workflow (`.github/workflows/release.yml`) re-runs it on the pushed tag, so a mismatch shows up red at once, and creates the GitHub Release only when it passes.
+`scripts/check-release-versions.sh vX.Y.Z` refuses a version whose major.minor differs from the contract version pinned in `api-contract.pin` (a stable contract tag on the pinned commit, never the label next to it) or from the `github.com/poli-page/sdk-go` requirement in `go.mod` and `example-app/go.mod`, and names both versions. It also refuses a version with no `## [X.Y.Z] - ` section in `CHANGELOG.md`. A pushed tag publishes the module, so run it before tagging (step 4 below); the Release workflow (`.github/workflows/release.yml`) re-runs it on the pushed tag, so a mismatch shows up red at once, and creates the GitHub Release only when it passes.
 
 ### Each release
 
 1. Move `[Unreleased]` to `[X.Y.Z] - YYYY-MM-DD` in `CHANGELOG.md` and update the compare links at the bottom.
-2. For a new minor, require `github.com/poli-page/sdk-go` of that minor in both `go.mod` files (`go get github.com/poli-page/sdk-go@vX.Y.Z && go mod tidy`, then the same in `example-app/`), pin the API contract of that minor in `.github/workflows/ci.yml` and `.github/workflows/ci-tip.yml`, and update the README requirements and install line.
+2. For a new minor, require `github.com/poli-page/sdk-go` of that minor in both `go.mod` files (`go get github.com/poli-page/sdk-go@vX.Y.Z && go mod tidy`, then the same in `example-app/`), pin the API contract of that minor in `api-contract.pin`, and update the README requirements and install line.
 3. Commit `chore: release X.Y.Z` through a PR on `main` and wait for CI to be green.
-4. Update `main`, then run the pre-flight checks on it, with the contract version CI pins in `.github/workflows/ci.yml`. They are the gate: a pushed tag cannot be taken back, so **if any command fails, stop: do not tag.** The subshell stops at the first failure, and its last line prints only when every check passed; only then is `checked` set to the commit, and step 5 refuses to tag while it is empty. Run it as is: `set -e` has no effect in a subshell followed by `&&` or `||`, so the status is tested on its own line.
+4. Update `main`, then run the pre-flight checks on it, with the contract version CI pins in `api-contract.pin`. They are the gate: a pushed tag cannot be taken back, so **if any command fails, stop: do not tag.** The subshell stops at the first failure, and its last line prints only when every check passed; only then is `checked` set to the commit, and step 5 refuses to tag while it is empty. Run it as is: `set -e` has no effect in a subshell followed by `&&` or `||`, so the status is tested on its own line.
    ```bash
    git switch main && git pull --ff-only
    checked=
