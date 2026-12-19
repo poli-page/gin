@@ -20,8 +20,9 @@ import { withTheme } from './src/preset/theme/with-theme.js';
 const presetRoot = fileURLToPath(new URL('./src/preset', import.meta.url));
 
 // The page-set lint, with the integration profile (the preset's canonical-slugs
-// lint minus its `index.mdx` requirement: the site has no home page). It goes in both places:
-// `markdown.processor` lints `.md` pages, `mdx()` lints `.mdx` pages.
+// lint minus its `index.mdx` requirement: the site has no home page). It goes in
+// `markdown.processor` only: it lints `.md` pages, and `mdx()` inherits it for
+// `.mdx` pages (`remarkPlugins` on `mdx()` is deprecated since @astrojs/mdx 8).
 const lint = [enforcePageShape, [canonicalSlugsNoHome, { profile: 'integration' }]];
 
 // Run `astro build` from this folder (`npm run build` in docs/): the preset
@@ -50,7 +51,9 @@ export default defineConfig({
       ),
     ),
     // After starlight(), so Starlight uses this mdx() instead of its own.
-    // gfm: true because Astro 6 no longer turns GFM on for a standalone mdx().
-    mdx({ optimize: true, gfm: true, remarkPlugins: lint }),
+    // gfm: true keeps GFM (tables) on for .mdx pages explicitly: Astro 6 stopped
+    // turning it on for a standalone mdx(); with @astrojs/mdx 8 the tables render
+    // either way, so this only pins it.
+    mdx({ optimize: true, gfm: true }),
   ],
 });
