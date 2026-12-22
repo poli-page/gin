@@ -1,1 +1,4 @@
-{}
+{
+  "impl.render-preview": "The SDK does not expose render.preview (POST /v1/preview), so the example app has no GET /render/preview.",
+  "impl.auth-whoami": "The SDK does not expose auth.whoami (GET /v1/me), so the example app has no GET /me."
+}

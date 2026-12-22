@@ -6,10 +6,12 @@ All notable changes to `poli-page/gin` are documented here. Format follows [Keep
 
 ### Added
 - Example app: `GET /render/pdf`, `GET /render/stream`, `POST /render/file` and `POST /documents` take the optional query parameters `project`, `template` and `name` (defaults `getting-started`, `welcome` and `SDK Demo`; an empty value uses the default). `GET /documents/{id}/thumbnails` takes `width` (64 to 1200, default 200) and `format` (`png`, `jpeg` or `webp`) and answers `400` with a JSON error for any other value. Demo only: a real app should not let the request choose the project or template.
+- Example app: `GET /documents/{id}/proof` (`Documents.Proof`) answers the document's integrity proof as JSON, and `GET /documents/{id}/verify` reads the document's SHA-256 (`Documents.Get`) and answers the documents that have it (`Documents.Verify`), or `409` with a JSON error when the document has none.
 
 ### Changed
+- Contract tests: CI and the nightly Go tip workflow run the integration cases of the Poli Page API contract `v0.26.0-dev.1` (`ab0bcbe`, was `v0.22.0`), the one of the SDK commit named in the new `sdk.pin`. The example app's contract test now also compares the JSON body of a request when the case lists one. The `impl.render-preview` and `impl.auth-whoami` cases are listed in `example-app/testdata/contract-skip.json`: the SDK exposes neither `render.preview` nor `auth.whoami`.
+- `go.mod` and `example-app/go.mod` require `github.com/poli-page/sdk-go` at commit `86c8003951d5` (`v0.19.1-0.20261220133710-86c8003951d5`, was `v0.19.0`), recorded in `sdk.pin`; the example app's demo page shows that version.
 - Example app: the demo page is the shared Poli Page demo explorer (vendored in `example-app/static/poli-demo/`), served at `GET /` with its manifest at `GET /demo-manifest.json`; the code it shows for each call is the handler's own SDK code, checked by a test. The manifest also carries `setup`, the client and middleware wiring of `newRouter`, checked against `main.go` by a test. The old dashboard and its `/static` files are gone. `POST /documents` also answers the document's `id` (next to `documentId`), which the page reads to unlock the calls that need a stored document.
-- `go.mod` and `example-app/go.mod` require `github.com/poli-page/sdk-go` `v0.19.0` (was `v0.17.0`); the example app's demo page shows `v0.19.0`.
 
 ## [0.17.0] - 2026-12-01
 

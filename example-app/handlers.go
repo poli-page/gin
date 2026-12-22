@@ -85,6 +85,7 @@ func thumbnailOptions(c *gin.Context) (polipage.ThumbnailOptions, error) {
 // registerRoutes wires the demo routes of the Poli Page SDK demo
 // contract (GET /render/pdf, GET|DELETE /documents/:id,
 // GET /documents/:id/preview, GET /documents/:id/thumbnails,
+// GET /documents/:id/proof, GET /documents/:id/verify,
 // GET /errors/not-found), a few extra SDK showcases, and the demo page
 // (see static/demo-manifest.json). Handlers are paper-thin — pull the
 // client off c, call one SDK method, hand the result to a polipagegin
@@ -123,6 +124,8 @@ func registerRoutes(r *gin.Engine, assets embed.FS) {
 	r.GET("/documents/:id", getDocumentHandler)
 	r.GET("/documents/:id/preview", getDocumentPreviewHandler)
 	r.GET("/documents/:id/thumbnails", getDocumentThumbnailsHandler)
+	r.GET("/documents/:id/proof", getDocumentProofHandler)
+	r.GET("/documents/:id/verify", getDocumentVerifyHandler)
 	r.DELETE("/documents/:id", deleteDocumentHandler)
 	r.GET("/errors/not-found", notFoundErrorHandler)
 }
@@ -219,6 +222,38 @@ func getDocumentThumbnailsHandler(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"thumbnails": thumbs})
+}
+
+func getDocumentProofHandler(c *gin.Context) {
+	client := polipagegin.ClientFrom(c)
+	proof, err := client.Documents.Proof(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, proof)
+}
+
+// getDocumentVerifyHandler checks a stored document's integrity: it reads
+// the document's SHA-256 and asks the API which documents have a PDF with
+// that hash. A real app verifies the hash of a PDF it holds.
+func getDocumentVerifyHandler(c *gin.Context) {
+	client := polipagegin.ClientFrom(c)
+	doc, err := client.Documents.Get(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+	if doc.SHA256 == nil {
+		c.JSON(http.StatusConflict, gin.H{"error": "the document has no recorded SHA-256"})
+		return
+	}
+	result, err := client.Documents.Verify(c.Request.Context(), *doc.SHA256)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, result)
 }
 
 func deleteDocumentHandler(c *gin.Context) {

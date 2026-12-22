@@ -100,6 +100,8 @@ type expectedRequest struct {
 	Path           string `json:"path"`
 	Auth           string `json:"auth"`
 	IdempotencyKey string `json:"idempotencyKey"`
+	// JSON is the request's JSON body; absent when the case does not check one.
+	JSON any `json:"json,omitempty"`
 }
 
 type mockStep struct {
@@ -288,6 +290,7 @@ type recordedRequest struct {
 	method string
 	path   string
 	header http.Header
+	body   []byte
 }
 
 type mockServer struct {
@@ -340,12 +343,13 @@ func (m *mockServer) close() {
 }
 
 func (m *mockServer) serve(w http.ResponseWriter, r *http.Request) {
-	_, _ = io.Copy(io.Discard, r.Body)
+	body, _ := io.ReadAll(r.Body)
 	m.mu.Lock()
 	m.requests = append(m.requests, recordedRequest{
 		method: r.Method,
 		path:   r.RequestURI,
 		header: r.Header.Clone(),
+		body:   body,
 	})
 	index := len(m.requests) - 1
 	m.mu.Unlock()
@@ -414,11 +418,12 @@ func (m *mockServer) answer(w http.ResponseWriter, step mockStep) error {
 // describeRequests turns the recorded requests into the contract's terms: auth is "bearer"
 // for exactly `Authorization: Bearer <key>` and "none" without the header; idempotencyKey is
 // "stable" for a lowercase UUID v4 identical across the attempts of the one call that sends
-// it, "absent" without the header.
-func describeRequests(recorded []recordedRequest, apiKey string) []expectedRequest {
+// it, "absent" without the header. The JSON body is described only for a request whose
+// expectation in want carries one: it is the decoded body, or the raw text when it is not JSON.
+func describeRequests(recorded []recordedRequest, apiKey string, want []expectedRequest) []expectedRequest {
 	out := make([]expectedRequest, 0, len(recorded))
 	firstKey := ""
-	for _, req := range recorded {
+	for i, req := range recorded {
 		auth := "none"
 		if values, ok := req.header["Authorization"]; ok {
 			auth = "unexpected Authorization: " + strings.Join(values, ", ")
@@ -439,11 +444,18 @@ func describeRequests(recorded []recordedRequest, apiKey string) []expectedReque
 				idempotencyKey = "changed: " + firstKey + " then " + key
 			}
 		}
+		var body any
+		if i < len(want) && want[i].JSON != nil {
+			if err := json.Unmarshal(req.body, &body); err != nil {
+				body = string(req.body)
+			}
+		}
 		out = append(out, expectedRequest{
 			Method:         req.method,
 			Path:           req.path,
 			Auth:           auth,
 			IdempotencyKey: idempotencyKey,
+			JSON:           body,
 		})
 	}
 	return out
@@ -519,7 +531,7 @@ func runCase(raw json.RawMessage) []string {
 		}
 	}
 	if c.Expect.Requests != nil {
-		if diff := compare("requests", describeRequests(server.recorded(), contractTestAPIKey), *c.Expect.Requests); diff != "" {
+		if diff := compare("requests", describeRequests(server.recorded(), contractTestAPIKey, *c.Expect.Requests), *c.Expect.Requests); diff != "" {
 			problems = append(problems, diff)
 		}
 	}
