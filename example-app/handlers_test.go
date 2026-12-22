@@ -141,6 +141,72 @@ func TestDocumentPreviewDemo_ServesTheStoredHTML(t *testing.T) {
 	assert.Equal(t, "<p>welcome</p>", w.Body.String())
 }
 
+func TestDocumentProofDemo_AnswersTheProofAsJSON(t *testing.T) {
+	api := http.NewServeMux()
+	api.HandleFunc("GET /v1/documents/doc_1/proof", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"jws":"a.b.c","proof":{"type":"poli-page.document-proof","version":1,"document":{"id":"doc_1","state":"available"}}}`))
+	})
+	r := newDemoServer(t, api)
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/documents/doc_1/proof", http.NoBody))
+
+	require.Equal(t, http.StatusOK, w.Code)
+	var body struct {
+		JWS   string `json:"jws"`
+		Proof struct {
+			Document struct {
+				ID string `json:"id"`
+			} `json:"document"`
+		} `json:"proof"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.Equal(t, "a.b.c", body.JWS)
+	assert.Equal(t, "doc_1", body.Proof.Document.ID)
+}
+
+func TestDocumentVerifyDemo_VerifiesTheStoredDocumentsHash(t *testing.T) {
+	const hash = "93e31154c364805a3ef8c904bc257f5ef77600c31b67d392704cd6e1e9cd0657"
+	var gotBody map[string]any
+	api := http.NewServeMux()
+	api.HandleFunc("GET /v1/documents/doc_1", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"documentId":"doc_1","sha256":"` + hash + `"}`))
+	})
+	api.HandleFunc("POST /v1/integrity/verify", func(w http.ResponseWriter, r *http.Request) {
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(&gotBody))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"matches":[{"documentId":"doc_1","state":"available"}]}`))
+	})
+	r := newDemoServer(t, api)
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/documents/doc_1/verify", http.NoBody))
+
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, map[string]any{"sha256": hash}, gotBody)
+	assert.Contains(t, w.Body.String(), `"documentId":"doc_1"`)
+}
+
+func TestDocumentVerifyDemo_AnswersConflictWhenTheDocumentHasNoHash(t *testing.T) {
+	api := http.NewServeMux()
+	api.HandleFunc("GET /v1/documents/doc_1", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"documentId":"doc_1","sha256":null}`))
+	})
+	api.HandleFunc("POST /v1/integrity/verify", func(_ http.ResponseWriter, _ *http.Request) {
+		t.Error("verify must not be called without a hash")
+	})
+	r := newDemoServer(t, api)
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/documents/doc_1/verify", http.NoBody))
+
+	require.Equal(t, http.StatusConflict, w.Code)
+	assert.Contains(t, w.Body.String(), "no recorded SHA-256")
+}
+
 // The stream route makes the SDK call (render, then the start of the
 // download) before it writes a status or a header, so an SDK error is
 // answered by the error handler as JSON, never as a committed 200 PDF.
@@ -448,7 +514,7 @@ func TestDemoManifest_EveryCodeIsTheHandlersOwnSource(t *testing.T) {
 	source, err := os.ReadFile("handlers.go")
 	require.NoError(t, err)
 
-	require.Len(t, m.Calls, 9)
+	require.Len(t, m.Calls, 11)
 	for _, call := range m.Calls {
 		t.Run(call.ID, func(t *testing.T) {
 			require.NotEmpty(t, strings.TrimSpace(call.Code))
@@ -493,6 +559,41 @@ func TestDemoManifest_EveryRouteIsRegistered(t *testing.T) {
 		route := strings.ReplaceAll(call.Route, "{id}", ":id")
 		assert.True(t, registered[call.Method+" "+route], "%s %s", call.Method, route)
 	}
+}
+
+func TestDemoManifest_EveryDemoRouteHasACall(t *testing.T) {
+	m := readManifest(t)
+	called := map[string]bool{}
+	for _, call := range m.Calls {
+		called[call.Method+" "+strings.ReplaceAll(call.Route, "{id}", ":id")] = true
+	}
+
+	for _, route := range newDemoServer(t, http.NewServeMux()).Routes() {
+		switch route.Path {
+		case "/", "/demo-manifest.json", "/poli-demo":
+			continue
+		}
+		if strings.HasPrefix(route.Path, "/poli-demo/") || strings.HasPrefix(route.Path, "/static/") {
+			continue
+		}
+		if route.Method == http.MethodGet || route.Method == http.MethodPost || route.Method == http.MethodDelete {
+			assert.True(t, called[route.Method+" "+route.Path], "%s %s has no manifest call", route.Method, route.Path)
+		}
+	}
+}
+
+func TestSDKPin_IsTheCommitGoModRequires(t *testing.T) {
+	gomod, err := os.ReadFile("go.mod")
+	require.NoError(t, err)
+	match := regexp.MustCompile(`(?m)^\s*github\.com/poli-page/sdk-go v\S+-([0-9a-f]{12})\s*$`).FindSubmatch(gomod)
+	if match == nil {
+		t.Skip("go.mod requires a tagged sdk-go version, not a pseudo-version")
+	}
+
+	pin, err := os.ReadFile("../sdk.pin")
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, len(strings.TrimSpace(string(pin))), 12)
+	assert.Equal(t, string(match[1]), strings.TrimSpace(string(pin))[:12])
 }
 
 func TestPoliDemoKit_EveryFileMatchesItsStamp(t *testing.T) {

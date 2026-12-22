@@ -1,7 +1,7 @@
 {
   "framework": "Gin",
   "package": "github.com/poli-page/sdk-go",
-  "version": "0.19.0",
+  "version": "0.19.1-0.20261220133710-86c8003951d5",
   "docs": "https://poli-page.github.io/gin/",
   "setup": "client := polipage.NewClient(cfg.Options()...)\n\nr := gin.New()\nr.Use(\n\tgin.Logger(),\n\tgin.Recovery(),\n\tpolipagegin.Middleware(client),\n)",
   "calls": [
@@ -96,6 +96,28 @@
         "format"
       ],
       "code": "opts, err := thumbnailOptions(c)\nif err != nil {\n\tc.JSON(http.StatusBadRequest, gin.H{\"error\": err.Error()})\n\treturn\n}\nclient := polipagegin.ClientFrom(c)\nthumbs, err := client.Documents.Thumbnails(c.Request.Context(), c.Param(\"id\"), opts)\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}\nc.JSON(http.StatusOK, gin.H{\"thumbnails\": thumbs})",
+      "needsDocument": true
+    },
+    {
+      "id": "document-proof",
+      "group": "Documents",
+      "label": "Proof",
+      "call": "Documents.Proof",
+      "method": "GET",
+      "route": "/documents/{id}/proof",
+      "fields": [],
+      "code": "client := polipagegin.ClientFrom(c)\nproof, err := client.Documents.Proof(c.Request.Context(), c.Param(\"id\"))\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}\nc.JSON(http.StatusOK, proof)",
+      "needsDocument": true
+    },
+    {
+      "id": "document-verify",
+      "group": "Documents",
+      "label": "Verify",
+      "call": "Documents.Verify",
+      "method": "GET",
+      "route": "/documents/{id}/verify",
+      "fields": [],
+      "code": "client := polipagegin.ClientFrom(c)\ndoc, err := client.Documents.Get(c.Request.Context(), c.Param(\"id\"))\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}\nif doc.SHA256 == nil {\n\tc.JSON(http.StatusConflict, gin.H{\"error\": \"the document has no recorded SHA-256\"})\n\treturn\n}\nresult, err := client.Documents.Verify(c.Request.Context(), *doc.SHA256)\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}\nc.JSON(http.StatusOK, result)",
       "needsDocument": true
     },
     {
