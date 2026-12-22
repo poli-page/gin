@@ -10,6 +10,7 @@ import {
 } from './src/preset/index.js';
 import { canonicalSlugsNoHome } from './src/lint/canonical-slugs-no-home.js';
 import { withTheme } from './src/preset/theme/with-theme.js';
+import { rehypeInlineCodeBreaks } from './src/preset/theme/inline-code-breaks.js';
 
 // The preset lives at docs/src/preset/. It's vendored from the
 // sdk-docs-preset reference repo; see docs/src/preset/README.md.
@@ -38,7 +39,11 @@ export default defineConfig({
     },
   },
   markdown: {
-    processor: unified({ remarkPlugins: lint }),
+    // The theme's rehype plugin keeps inline code chips whole and wraps tables.
+    // Like the lint, it goes here only and `mdx()` inherits it: `rehypePlugins`
+    // on `mdx()` would replace the inherited list, dropping Starlight's own
+    // plugins (heading anchor links among them).
+    processor: unified({ remarkPlugins: lint, rehypePlugins: [rehypeInlineCodeBreaks] }),
   },
   integrations: [
     starlight(
