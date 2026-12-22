@@ -6,6 +6,7 @@
   "scripts": {
     "prebuild": "node src/preset/theme/check-stamp.mjs",
     "build": "astro build",
+    "postbuild": "grep -rq --include='*.html' data-breaks dist || { echo \"docs build: no page has data-breaks, the theme's inline-code break plugin did not run (see astro.config.mjs)\" >&2; exit 1; }",
     "dev": "astro dev",
     "preview": "astro preview"
   },
