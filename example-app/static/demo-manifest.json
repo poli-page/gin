@@ -99,6 +99,28 @@
       "needsDocument": true
     },
     {
+      "id": "document-proof",
+      "group": "Documents",
+      "label": "Proof",
+      "call": "Documents.Proof",
+      "method": "GET",
+      "route": "/documents/{id}/proof",
+      "fields": [],
+      "code": "client := polipagegin.ClientFrom(c)\nproof, err := client.Documents.Proof(c.Request.Context(), c.Param(\"id\"))\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}\nc.JSON(http.StatusOK, proof)",
+      "needsDocument": true
+    },
+    {
+      "id": "document-verify",
+      "group": "Documents",
+      "label": "Verify",
+      "call": "Documents.Verify",
+      "method": "GET",
+      "route": "/documents/{id}/verify",
+      "fields": [],
+      "code": "client := polipagegin.ClientFrom(c)\ndoc, err := client.Documents.Get(c.Request.Context(), c.Param(\"id\"))\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}\nif doc.SHA256 == nil {\n\tc.JSON(http.StatusConflict, gin.H{\"error\": \"the document has no recorded SHA-256\"})\n\treturn\n}\nresult, err := client.Documents.Verify(c.Request.Context(), *doc.SHA256)\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}\nc.JSON(http.StatusOK, result)",
+      "needsDocument": true
+    },
+    {
       "id": "document-delete",
       "group": "Documents",
       "label": "Delete",

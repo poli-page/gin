@@ -514,7 +514,7 @@ func TestDemoManifest_EveryCodeIsTheHandlersOwnSource(t *testing.T) {
 	source, err := os.ReadFile("handlers.go")
 	require.NoError(t, err)
 
-	require.Len(t, m.Calls, 9)
+	require.Len(t, m.Calls, 11)
 	for _, call := range m.Calls {
 		t.Run(call.ID, func(t *testing.T) {
 			require.NotEmpty(t, strings.TrimSpace(call.Code))
@@ -559,6 +559,41 @@ func TestDemoManifest_EveryRouteIsRegistered(t *testing.T) {
 		route := strings.ReplaceAll(call.Route, "{id}", ":id")
 		assert.True(t, registered[call.Method+" "+route], "%s %s", call.Method, route)
 	}
+}
+
+func TestDemoManifest_EveryDemoRouteHasACall(t *testing.T) {
+	m := readManifest(t)
+	called := map[string]bool{}
+	for _, call := range m.Calls {
+		called[call.Method+" "+strings.ReplaceAll(call.Route, "{id}", ":id")] = true
+	}
+
+	for _, route := range newDemoServer(t, http.NewServeMux()).Routes() {
+		switch route.Path {
+		case "/", "/demo-manifest.json", "/poli-demo":
+			continue
+		}
+		if strings.HasPrefix(route.Path, "/poli-demo/") || strings.HasPrefix(route.Path, "/static/") {
+			continue
+		}
+		if route.Method == http.MethodGet || route.Method == http.MethodPost || route.Method == http.MethodDelete {
+			assert.True(t, called[route.Method+" "+route.Path], "%s %s has no manifest call", route.Method, route.Path)
+		}
+	}
+}
+
+func TestSDKPin_IsTheCommitGoModRequires(t *testing.T) {
+	gomod, err := os.ReadFile("go.mod")
+	require.NoError(t, err)
+	match := regexp.MustCompile(`(?m)^\s*github\.com/poli-page/sdk-go v\S+-([0-9a-f]{12})\s*$`).FindSubmatch(gomod)
+	if match == nil {
+		t.Skip("go.mod requires a tagged sdk-go version, not a pseudo-version")
+	}
+
+	pin, err := os.ReadFile("../sdk.pin")
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, len(strings.TrimSpace(string(pin))), 12)
+	assert.Equal(t, string(match[1]), strings.TrimSpace(string(pin))[:12])
 }
 
 func TestPoliDemoKit_EveryFileMatchesItsStamp(t *testing.T) {
