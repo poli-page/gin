@@ -11,9 +11,9 @@ All notable changes to `poli-page/gin` are documented here. Format follows [Keep
 
 ### Changed
 - Contract tests: CI and the nightly Go tip workflow run the integration cases of the Poli Page API contract `v0.29.0-dev.6` (`4ee1ce9`, was `v0.22.0`), the one of the SDK commit named in the new `sdk.pin`. The example app's contract test requires every case to pass: there is no list of cases allowed to fail, and a missing contract fails the test instead of skipping it. It also compares the JSON body of a request when the case lists one, and a `text` or `base64` answer when the case expects one.
-- `go.mod` and `example-app/go.mod` require `github.com/poli-page/sdk-go` at commit `e64c980c6cd7` (`v0.19.1-0.20261224005543-e64c980c6cd7`, was `v0.19.0`), recorded in `sdk.pin`; the example app's demo page shows that version.
+- `go.mod` and `example-app/go.mod` require `github.com/poli-page/sdk-go` at commit `2b381d3101c4` (`v0.19.1-0.20261224085305-2b381d3101c4`, was `v0.19.0`), recorded in `sdk.pin`; the example app's demo page shows that version.
 - Example app: the demo page is the shared Poli Page demo explorer (vendored in `example-app/static/poli-demo/`), served at `GET /` with its manifest at `GET /demo-manifest.json`; the code it shows for each call is the handler's own SDK code, checked by a test. The manifest also carries `setup`, the client and middleware wiring of `newRouter`, checked against `main.go` by a test. The old dashboard and its `/static` files are gone. `POST /documents` also answers the document's `id` (next to `documentId`), which the page reads to unlock the calls that need a stored document.
-- Example app: `POST /documents` answers the whole document descriptor plus `id` (was `id`, `documentId` and `expiresAt` only), and `GET /documents/{id}/thumbnails` answers the array of thumbnails (was `{"thumbnails": [...]}`).
+- Example app: `POST /documents` answers the whole document descriptor, with the render `diagnostics`, plus `id` (was `id`, `documentId` and `expiresAt` only), and `GET /documents/{id}/thumbnails` answers the array of thumbnails (was `{"thumbnails": [...]}`).
 
 ## [0.17.0] - 2026-12-01
 

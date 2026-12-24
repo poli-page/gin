@@ -36,7 +36,7 @@ Example app tests (a separate Go module):
 
 ```bash
 cd example-app
-go test -race ./...
+POLI_CONTRACT=<path to contract.json> go test -race ./...   # see "Contract tests" below
 ```
 
 ### Contract tests

@@ -6,9 +6,9 @@ package main
 // POLI_CONTRACT to its path. Every `kind: "impl"` case runs against this example app: a local
 // HTTP server answers the case's responses in order and records each request, the app's SDK
 // client points at it through polipagegin.Config (BaseURL), the case's request goes through the
-// app's Gin router, and the test compares the app's answer (status, Location, Content-Type,
-// JSON body) and the recorded SDK requests with the case's `expect`. `kind: "sdk"` cases belong
-// to the SDK and are ignored here.
+// app's Gin router, and the test compares the app's answer (status, Location, Content-Type and
+// its JSON, text or base64 body) and the recorded SDK requests with the case's `expect`.
+// `kind: "sdk"` cases belong to the SDK and are ignored here.
 //
 // The SDK keeps its default retry settings: the cases expect the default number of attempts.
 // No policy.normalizations entry applies: the app's JSON body is compared as is (its unknown
@@ -62,7 +62,7 @@ var (
 )
 
 // ---------------------------------------------------------------------------
-// Contract format 2
+// Contract file
 // ---------------------------------------------------------------------------
 
 type contractFile struct {
