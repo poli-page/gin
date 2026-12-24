@@ -4,7 +4,7 @@ go 1.25.0
 
 require (
 	github.com/gin-gonic/gin v1.12.0
-	github.com/poli-page/sdk-go v0.19.1-0.20261220133710-86c8003951d5
+	github.com/poli-page/sdk-go v0.19.1-0.20261224005543-e64c980c6cd7
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
 )
