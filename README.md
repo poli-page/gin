@@ -270,7 +270,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 POLI_CONTRACT=<path to contract.json> go test ./...
 ```
 
-The test fails without `POLI_CONTRACT`, and every case must pass.
+The test fails without `POLI_CONTRACT`, and every case must pass. The demo manifest check also needs `curl`, `python3` and network access to `raw.githubusercontent.com`.
 
 ## License
 

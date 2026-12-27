@@ -16,6 +16,9 @@ package main
 //
 // Every case must pass: the run fails unless the ids that passed are all the contract's impl ids.
 //
+// The demo manifest is checked with the contract repository's check-consumer.py, downloaded
+// with curl at the commit api-contract.pin names (curl and python3 must be installed).
+//
 // Locally: `POLI_CONTRACT=/path/to/contract.json go test -run TestContract .` from
 // example-app/. Without it the test fails.
 
@@ -31,6 +34,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
@@ -662,6 +667,61 @@ func TestContractUnpassedCases(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			if got := unpassedCases([]string{"a", "b"}, tc.passed); !slices.Equal(got, tc.want) {
 				t.Errorf("unpassedCases = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// downloadCheckConsumer returns the path of the contract repository's check-consumer.py at the
+// commit api-contract.pin names.
+func downloadCheckConsumer(t *testing.T) string {
+	t.Helper()
+	pin, err := os.ReadFile("../api-contract.pin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit, _, _ := strings.Cut(string(pin), " ")
+	url := "https://raw.githubusercontent.com/poli-page/api-contract/" + commit + "/check-consumer.py"
+	script := filepath.Join(t.TempDir(), "check-consumer.py")
+	if output, err := exec.Command("curl", "-fsSL", "--retry", "3", "--max-time", "60", "-o", script, url).CombinedOutput(); err != nil {
+		t.Fatalf("cannot download %s: %v\n%s", url, err, output)
+	}
+	return script
+}
+
+// The demo manifest's calls must be the contract's demo routes (implDemo, plus
+// polipage.RenderToFile and the error one), both ways.
+func TestContractDemoManifest(t *testing.T) {
+	const manifest = "static/demo-manifest.json"
+	raw, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leftBehind := filepath.Join(t.TempDir(), "demo-manifest.json")
+	extended := bytes.Replace(raw, []byte(`"calls": [`),
+		[]byte(`"calls": [{"call": "Documents.Get", "method": "GET", "route": "/left/behind"},`), 1)
+	if err := os.WriteFile(leftBehind, extended, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := downloadCheckConsumer(t)
+
+	for name, tc := range map[string]struct {
+		manifest string
+		code     int
+		output   string
+	}{
+		"the app's manifest":  {manifest, 0, ""},
+		"an extra demo route": {leftBehind, 1, leftBehind + ": not in the contract: Documents.Get GET /left/behind\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cmd := exec.Command("python3", script, "manifest", tc.manifest)
+			output, err := cmd.CombinedOutput()
+			if cmd.ProcessState == nil {
+				t.Fatalf("cannot run python3: %v", err)
+			}
+			// A non-zero exit is expected in one case: the code is compared below.
+			if code := cmd.ProcessState.ExitCode(); code != tc.code || string(output) != tc.output {
+				t.Errorf("check-consumer.py manifest: exit %d, want %d\n got:  %s\n want: %s", code, tc.code, output, tc.output)
 			}
 		})
 	}

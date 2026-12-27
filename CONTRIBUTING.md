@@ -47,7 +47,7 @@ POLI_CONTRACT=<path to contract.json> go test -race ./...   # see "Contract test
 POLI_CONTRACT=<path to contract.json> go test ./...
 ```
 
-The test fails without `POLI_CONTRACT`, and every case must pass. `sdk.pin` names the `sdk-go` commit both `go.mod` files require, and `api-contract.pin` is that commit's own pin.
+The test fails without `POLI_CONTRACT`, and every case must pass. The demo manifest check also needs `curl`, `python3` and network access to `raw.githubusercontent.com`: it downloads the contract's `check-consumer.py` at the commit `api-contract.pin` names. `sdk.pin` names the `sdk-go` commit both `go.mod` files require, and `api-contract.pin` is that commit's own pin.
 
 ## Lint, vet, build
 
