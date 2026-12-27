@@ -48,14 +48,15 @@ func goSource(path, name string) (string, error) {
 	return string(found), nil
 }
 
-// goDeclared fails when the Go file at path has no top-level func, method, type, const or var
-// called name.
+// goDeclared fails when the Go file at path has no top-level declaration called name that
+// goDecl can show: a func or method with its signature on one line, a struct, or a one-line
+// type, const or var.
 func goDeclared(path, name string) error {
 	source, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	if !regexp.MustCompile(`(?m)^(?:func (?:\([^)]*\) )?` + name + `\(|(?:type|const|var) ` + name + `\b)`).Match(source) {
+	if !regexp.MustCompile(`(?m)^(?:func (?:\([^)]*\) )?` + name + `\(.* \{$|type ` + name + ` struct \{$|(?:type|const|var) ` + name + `\b.*[^{(\n]$)`).Match(source) {
 		return fmt.Errorf("no declaration %s in %s", name, path)
 	}
 	return nil
@@ -112,6 +113,37 @@ func snippetProblems(path, text string) (embedded int, problems []string) {
 		check(call[1], func(source string) error { return goDeclared(source, call[2]) })
 	}
 	return embedded, problems
+}
+
+// The cases goDecl (docs/src/go-snippet.js) can show, and those it cannot: the docs build,
+// which pull requests do not run, would fail on them or show their first line only.
+func TestGoDeclared_OnlyWhatGoDeclCanShow(t *testing.T) {
+	for name, tc := range map[string]struct {
+		source   string
+		declared bool
+	}{
+		"a func":                {"func Name(a int) error {\n}\n", true},
+		"a method":              {"func (t *T) Name() {\n}\n", true},
+		"a struct":              {"type Name struct {\n\tA int\n}\n", true},
+		"a one-line type":       {"type Name string\n", true},
+		"a one-line const":      {"const Name = \"name\"\n", true},
+		"a one-line var":        {"var Name = errors.New(\"name\")\n", true},
+		"a wrapped signature":   {"func Name(\n\ta int,\n) error {\n}\n", false},
+		"a wrapped method":      {"func (t *T) Name(a int,\n\tb int) {\n}\n", false},
+		"an interface":          {"type Name interface {\n\tA()\n}\n", false},
+		"a multi-line var":      {"var Name = []string{\n\t\"a\",\n}\n", false},
+		"a multi-line var call": {"var Name = errors.Join(\n\terrA,\n)\n", false},
+		"a longer name":         {"type Names string\n", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "source.go")
+			require.NoError(t, os.WriteFile(path, []byte(tc.source), 0o600))
+
+			err := goDeclared(path, "Name")
+
+			assert.Equal(t, tc.declared, err == nil, "%v", err)
+		})
+	}
 }
 
 func TestSnippets_ComeFromTheExampleApp(t *testing.T) {

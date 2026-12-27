@@ -19,7 +19,7 @@ type fakeRenderer struct {
 	err   error
 }
 
-func (f *fakeRenderer) PDF(_ context.Context, in polipage.RenderInput, _ ...option.RequestOption) ([]byte, error) {
+func (f *fakeRenderer) PDF(_ context.Context, in polipage.RenderInput, _ ...option.RequestOption) ([]byte, error) { //nolint:gocritic // hugeParam: the signature is the SDK's
 	f.gotIn = in
 	return f.pdf, f.err
 }

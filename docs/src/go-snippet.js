@@ -16,7 +16,7 @@ export function goDecl(source, name) {
     new RegExp(
       `^func (?:\\([^)]*\\) )?${name}\\(.*(?= \\{$)` +
         `|^type ${name} struct \\{$[\\s\\S]*?^}$` +
-        `|^(?:type|const|var) ${name}\\b.*$`,
+        `|^(?:type|const|var) ${name}\\b.*[^{(\\n]$`,
       'm',
     ),
   );
