@@ -38,6 +38,19 @@ jobs:
       - name: CHANGELOG, required SDK and pinned API contract match the tag
         run: ./scripts/check-release-versions.sh "${GITHUB_REF_NAME}"
 
+      # The required SDK X.Y must be on proxy.golang.org before the package that needs it ships:
+      # a constraint it cannot resolve would break every install.
+      - name: The required SDK's major.minor is on proxy.golang.org
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME}"
+          minor=$(cut -d. -f1,2 <<<"${version#v}")
+          versions=$(curl -fsSL --retry 3 https://proxy.golang.org/github.com/poli-page/sdk-go/@v/list | sed 's/^v//')
+          grep -qE "^${minor//./\\.}\.[0-9]+$" <<<"$versions" || {
+            echo "::error::github.com/poli-page/sdk-go $minor.x is not on proxy.golang.org: release the SDK first"
+            exit 1
+          }
+
   release:
     name: Create GitHub Release
     needs: verify
