@@ -74,19 +74,19 @@ go run github.com/poli-page/gin/cmd/polipage-render \
 
 Install the middleware, then return a PDF from a handler.
 
+<!-- embed: example-app/quickstart/main.go -->
 ```go
-// main.go
+// A minimal Gin app: one client, the middleware and one PDF route.
 package main
 
 import (
 	"log"
-	"net/http"
 	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/poli-page/sdk-go"
-	"github.com/poli-page/sdk-go/option"
 	polipagegin "github.com/poli-page/gin"
+	polipage "github.com/poli-page/sdk-go"
+	"github.com/poli-page/sdk-go/option"
 )
 
 func main() {
@@ -116,11 +116,10 @@ func invoiceHandler(c *gin.Context) {
 		return
 	}
 
+	// → 200 application/pdf, Content-Disposition: attachment; filename="invoice-…"
 	polipagegin.PDF(c, pdf, polipagegin.PDFOptions{
 		Filename: "invoice-" + id + ".pdf",
 	})
-	// → 200 application/pdf, Content-Disposition: attachment; filename="invoice-…"
-	_ = http.StatusOK
 }
 ```
 
@@ -136,13 +135,16 @@ You either construct the SDK client yourself with `option.With*` and pass it to 
 | `POLI_PAGE_MAX_RETRIES` | SDK default | Integer in `[0, 10]`. |
 | `POLI_PAGE_RETRY_DELAY` | SDK default | Base retry delay, parsed by `time.ParseDuration`. |
 
+<!-- embed: example-app/recipes.go newClientFromEnv -->
 ```go
-// main.go
-cfg, err := polipagegin.FromEnv()
-if err != nil {
-	log.Fatal(err) // validation errors include the offending variable name
+func newClientFromEnv() (*polipage.Client, error) {
+	cfg, err := polipagegin.FromEnv()
+	if err != nil {
+		return nil, err // names the offending variable
+	}
+	opts := append(cfg.Options(), option.WithLogger(slog.Default()))
+	return polipage.NewClient(opts...), nil
 }
-client := polipage.NewClient(cfg.Options()...)
 ```
 
 `cfg.Options()` returns the `[]option.RequestOption` slice you pass to `polipage.NewClient` — handy when you want to combine env-loaded options with programmatic ones like `option.WithLogger`.
@@ -174,30 +176,26 @@ The SDK returns a single `*polipage.Error` type with predicate methods rather th
 - **Validation** — `err.IsValidationError()` (HTTP 400, sentinel `polipage.ErrValidation`). Template or data rejected.
 - **Network / transport** — `err.IsNetworkError()` (connection, DNS, TLS, or timeout).
 
-Handle them inline:
+Handle them by kind, calling `abortByErrorKind(c, err)` when a render fails:
 
+<!-- embed: example-app/recipes.go abortByErrorKind -->
 ```go
-// invoice_handler.go
-import (
-	"errors"
-
-	"github.com/poli-page/sdk-go"
-)
-
-pdf, err := client.Render.PDF(c.Request.Context(), input)
-if err != nil {
+func abortByErrorKind(c *gin.Context, err error) {
 	var pe *polipage.Error
-	if errors.As(err, &pe) {
-		switch {
-		case pe.IsAuthError():       c.AbortWithStatus(http.StatusUnauthorized)
-		case pe.IsRateLimitError():  c.AbortWithStatus(http.StatusTooManyRequests)
-		case pe.IsNetworkError():    c.AbortWithStatus(http.StatusBadGateway)
-		default:                     c.AbortWithStatus(http.StatusInternalServerError)
-		}
+	if !errors.As(err, &pe) {
+		c.AbortWithStatus(http.StatusInternalServerError)
 		return
 	}
-	c.AbortWithStatus(http.StatusInternalServerError)
-	return
+	switch {
+	case pe.IsAuthError():
+		c.AbortWithStatus(http.StatusUnauthorized)
+	case pe.IsRateLimitError():
+		c.AbortWithStatus(http.StatusTooManyRequests)
+	case pe.IsNetworkError():
+		c.AbortWithStatus(http.StatusBadGateway)
+	default:
+		c.AbortWithStatus(http.StatusInternalServerError)
+	}
 }
 ```
 
@@ -216,17 +214,13 @@ Or queue the error with `c.Error(err)` and let the error handler answer.
 - `code` and `message` are the SDK's, verbatim.
 - Only `*polipage.Error` is handled (the last error on `c.Errors`); any other error is left for your own error handling, and a response the handler already wrote is never overwritten. Headers set for another answer (`Content-Disposition`, `X-Accel-Buffering`, `Content-Length`, a PDF `Content-Type`) are dropped from the JSON answer.
 
-Turn it off with one option:
-
-```go
-r.Use(polipagegin.Middleware(client, polipagegin.WithoutErrorHandler()))
-```
+Turn it off with one option: `r.Use(polipagegin.Middleware(client, polipagegin.WithoutErrorHandler()))`.
 
 `polipagegin.ErrorMiddleware()` is the same handler on its own, for when you turn it off in `Middleware` and want it somewhere else in the chain. `polipagegin.WriteError(c, err)` writes the same answer from inside a handler.
 
 ## Example app
 
-A runnable Gin application that exercises every SDK demo step lives in [`example-app/`](example-app/). It serves the shared Poli Page demo page at `http://127.0.0.1:8080/` (light and Midnight themes): pick a call, edit its fields, run it and see the handler's own SDK code (listed in `example-app/static/demo-manifest.json` and checked against the handlers by a test) next to the result. The calls that need a stored document stay locked until one is stored. The page's files are the vendored kit in `example-app/static/poli-demo/`. It reads `POLI_PAGE_API_KEY` (a `pp_sandbox_…` key) and, optionally, `POLI_PAGE_BASE_URL`, and by default renders the `getting-started` project's `welcome` template; the render routes take optional `?project=`, `?template=` and `?name=` query parameters that replace these defaults (demo only: a real app should pick the project and template on the server). It serves the demo routes at the root: `GET /render/pdf` and `GET /render/stream` answer the PDF, `GET /render/preview` answers its HTML, `POST /documents` stores the document and answers its descriptor plus `id`, `GET /me` answers the identity of the API key, `GET /documents/{id}` answers a `302` redirect to the document's presigned PDF URL, `GET /documents/{id}/preview`, `GET /documents/{id}/proof`, `GET /documents/{id}/verify`, `GET /documents/{id}/thumbnails` (optional `?width=` from 64 to 1200, default 200, and `?format=` `png`, `jpeg` or `webp`; any other value answers `400`; the answer is an array) and `DELETE /documents/{id}` call the matching SDK methods, and `GET /errors/not-found` renders the `does-not-exist` template and answers `404` with code `TEMPLATE_NOT_FOUND` through the default error handler. Use a fresh organization: one that renamed, deleted or removed `getting-started` from `sandbox` gets `404 PROJECT_NOT_FOUND` or `404 PROJECT_NOT_IN_ENVIRONMENT`. The app also reads a `.env` file from its working directory, without overriding variables already set.
+A runnable Gin application that exercises every SDK demo step lives in [`example-app/`](example-app/). It serves the shared Poli Page demo page at `http://127.0.0.1:8080/` (light and Midnight themes): pick a call, edit its fields, run it and see the handler's own SDK code (listed in `example-app/static/demo-manifest.json` and checked against the handlers by a test) next to the result. The calls that need a stored document stay locked until one is stored. The page's files are the vendored kit in `example-app/static/poli-demo/`. It reads `POLI_PAGE_API_KEY` (a `pp_sandbox_…` key) and, optionally, `POLI_PAGE_BASE_URL`, and by default renders the `getting-started` project's `welcome` template; the render routes take optional `?project=`, `?template=` and `?name=` query parameters that replace these defaults (demo only: a real app should pick the project and template on the server). It serves the demo routes at the root: `GET /render/pdf` and `GET /render/stream` answer the PDF, `GET /render/preview` answers its HTML, `POST /render/file` writes the PDF under `output/` and answers its path and size, `POST /documents` stores the document and answers its descriptor plus `id`, `GET /me` answers the identity of the API key, `GET /documents/{id}` answers a `302` redirect to the document's presigned PDF URL, `GET /documents/{id}/preview`, `GET /documents/{id}/proof`, `GET /documents/{id}/verify`, `GET /documents/{id}/thumbnails` (optional `?width=` from 64 to 1200, default 200, and `?format=` `png`, `jpeg` or `webp`; any other value answers `400`; the answer is an array) and `DELETE /documents/{id}` call the matching SDK methods, and `GET /errors/not-found` renders the `does-not-exist` template and answers `404` with code `TEMPLATE_NOT_FOUND` through the default error handler. Use a fresh organization: one that renamed, deleted or removed `getting-started` from `sandbox` gets `404 PROJECT_NOT_FOUND` or `404 PROJECT_NOT_IN_ENVIRONMENT`. The app also reads a `.env` file from its working directory, without overriding variables already set.
 
 ```bash
 cd example-app
@@ -270,7 +264,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 POLI_CONTRACT=<path to contract.json> go test ./...
 ```
 
-The test fails without `POLI_CONTRACT`, and every case must pass. The demo manifest check also needs `curl`, `python3` and network access to `raw.githubusercontent.com`.
+The test fails without `POLI_CONTRACT`, and every case must pass. The demo manifest and docs checks also need `curl`, `python3` and network access to `raw.githubusercontent.com`. The docs check also needs the repository's history and tags.
 
 ## License
 

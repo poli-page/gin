@@ -3,6 +3,10 @@ title: Client access
 description: Reach the shared polipage.Client from a Gin handler with ClientFrom, or from your own code through the context key.
 ---
 
+import { Code } from '@astrojs/starlight/components';
+import { goFunc } from '../../../go-snippet.js';
+import recipes from '../../../../../example-app/recipes.go?raw';
+
 The integration shares one `*polipage.Client` across every handler. `polipagegin.Middleware` stores it on the `*gin.Context` of each request, and `polipagegin.ClientFrom(c)` reads it back. The client is safe for concurrent use and pools connections, so build it once at startup.
 
 ## ClientFrom
@@ -31,33 +35,11 @@ Pass `c.Request.Context()` to every SDK call, never `context.Background()`. Gin 
 
 ## Example
 
-```go
-// invoice_handler.go
-func invoiceHandler(c *gin.Context) {
-	client := polipagegin.ClientFrom(c)
+In the example app, `invoiceHandler` renders with the client it reads from the context, and `clientOrNil` reads it without panicking:
 
-	pdf, err := client.Render.PDF(c.Request.Context(), polipage.RenderInput{
-		Project:  "billing",
-		Template: "invoice",
-		Data:     map[string]any{"invoiceNumber": "INV-001"},
-	})
-	if err != nil {
-		polipagegin.WriteError(c, err)
-		return
-	}
-	polipagegin.PDF(c, pdf, polipagegin.PDFOptions{Filename: "invoice.pdf"})
-}
+<Code code={goFunc(recipes, 'invoiceHandler')} lang="go" title="example-app/recipes.go" />
 
-// A soft accessor that does not panic when the middleware is missing:
-func clientOrNil(c *gin.Context) *polipage.Client {
-	v, ok := c.Get(polipagegin.ContextKey)
-	if !ok {
-		return nil
-	}
-	client, _ := v.(*polipage.Client)
-	return client
-}
-```
+<Code code={goFunc(recipes, 'clientOrNil')} lang="go" title="example-app/recipes.go" />
 
 ## See also
 - [Configuration](../configuration/)

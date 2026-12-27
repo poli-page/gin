@@ -3,6 +3,10 @@ title: Streaming
 description: Stream large PDFs with Render.PDFStream and polipagegin.PDFStream so the document never sits whole in process memory.
 ---
 
+import { Code } from '@astrojs/starlight/components';
+import { goFunc } from '../../../go-snippet.js';
+import handlers from '../../../../../example-app/handlers.go?raw';
+
 `Render.PDF` returns a `[]byte`: fine for a 200 KB invoice, wasteful for a 20 MB book, because each goroutine holds the full payload until the response finishes flushing. `client.Render.PDFStream` returns an `io.ReadCloser` that yields chunks as the SDK receives them, and `polipagegin.PDFStream` writes them to the response as they arrive.
 
 ## How it works
@@ -40,30 +44,9 @@ This is tested on Gin v1.9, v1.10, v1.11 and v1.12, the versions CI runs, over H
 
 ## Example
 
-The sample uses the `billing` / `invoice` pair. Picture a very large invoice, such as a quarterly statement with thousands of lines, which is where streaming pays off.
+This is the example app's `GET /render/stream` handler. `demoInput(c)` builds its `polipage.RenderInput`, the `welcome` template of the `getting-started` project by default. It also lets query parameters replace the project and template, for the demo only: a real app chooses them on the server. Streaming pays off on a very large document, such as a quarterly statement with thousands of lines.
 
-```go
-// big_invoice_handler.go
-func bigInvoiceHandler(c *gin.Context) {
-	client := polipagegin.ClientFrom(c)
-
-	body, err := client.Render.PDFStream(c.Request.Context(), polipage.RenderInput{
-		Project:  "billing",
-		Template: "invoice",
-		Data:     map[string]any{"invoiceNumber": c.Param("number")},
-	})
-	if err != nil {
-		polipagegin.WriteError(c, err)
-		return
-	}
-	defer body.Close()
-
-	polipagegin.PDFStream(c, body, polipagegin.PDFOptions{
-		Filename: c.Param("number") + ".pdf",
-		Inline:   true,
-	})
-}
-```
+<Code code={goFunc(handlers, 'renderPDFStreamHandler')} lang="go" title="example-app/handlers.go" />
 
 ## See also
 - [Responses](../responses/)
