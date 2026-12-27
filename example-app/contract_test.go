@@ -715,7 +715,11 @@ func TestContractDemoManifest(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			cmd := exec.Command("python3", script, "manifest", tc.manifest)
-			output, _ := cmd.CombinedOutput() // The exit code is compared below.
+			output, err := cmd.CombinedOutput()
+			if cmd.ProcessState == nil {
+				t.Fatalf("cannot run python3: %v", err)
+			}
+			// A non-zero exit is expected in one case: the code is compared below.
 			if code := cmd.ProcessState.ExitCode(); code != tc.code || string(output) != tc.output {
 				t.Errorf("check-consumer.py manifest: exit %d, want %d\n got:  %s\n want: %s", code, tc.code, output, tc.output)
 			}
