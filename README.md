@@ -74,19 +74,19 @@ go run github.com/poli-page/gin/cmd/polipage-render \
 
 Install the middleware, then return a PDF from a handler.
 
+<!-- embed: example-app/quickstart/main.go -->
 ```go
-// main.go
+// A minimal Gin app: one client, the middleware and one PDF route.
 package main
 
 import (
 	"log"
-	"net/http"
 	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/poli-page/sdk-go"
-	"github.com/poli-page/sdk-go/option"
 	polipagegin "github.com/poli-page/gin"
+	polipage "github.com/poli-page/sdk-go"
+	"github.com/poli-page/sdk-go/option"
 )
 
 func main() {
@@ -116,11 +116,10 @@ func invoiceHandler(c *gin.Context) {
 		return
 	}
 
+	// → 200 application/pdf, Content-Disposition: attachment; filename="invoice-…"
 	polipagegin.PDF(c, pdf, polipagegin.PDFOptions{
 		Filename: "invoice-" + id + ".pdf",
 	})
-	// → 200 application/pdf, Content-Disposition: attachment; filename="invoice-…"
-	_ = http.StatusOK
 }
 ```
 
@@ -136,13 +135,16 @@ You either construct the SDK client yourself with `option.With*` and pass it to 
 | `POLI_PAGE_MAX_RETRIES` | SDK default | Integer in `[0, 10]`. |
 | `POLI_PAGE_RETRY_DELAY` | SDK default | Base retry delay, parsed by `time.ParseDuration`. |
 
+<!-- embed: example-app/recipes.go newClientFromEnv -->
 ```go
-// main.go
-cfg, err := polipagegin.FromEnv()
-if err != nil {
-	log.Fatal(err) // validation errors include the offending variable name
+func newClientFromEnv() (*polipage.Client, error) {
+	cfg, err := polipagegin.FromEnv()
+	if err != nil {
+		return nil, err // names the offending variable
+	}
+	opts := append(cfg.Options(), option.WithLogger(slog.Default()))
+	return polipage.NewClient(opts...), nil
 }
-client := polipage.NewClient(cfg.Options()...)
 ```
 
 `cfg.Options()` returns the `[]option.RequestOption` slice you pass to `polipage.NewClient` — handy when you want to combine env-loaded options with programmatic ones like `option.WithLogger`.
@@ -174,30 +176,26 @@ The SDK returns a single `*polipage.Error` type with predicate methods rather th
 - **Validation** — `err.IsValidationError()` (HTTP 400, sentinel `polipage.ErrValidation`). Template or data rejected.
 - **Network / transport** — `err.IsNetworkError()` (connection, DNS, TLS, or timeout).
 
-Handle them inline:
+Handle them by kind, calling `abortByErrorKind(c, err)` when a render fails:
 
+<!-- embed: example-app/recipes.go abortByErrorKind -->
 ```go
-// invoice_handler.go
-import (
-	"errors"
-
-	"github.com/poli-page/sdk-go"
-)
-
-pdf, err := client.Render.PDF(c.Request.Context(), input)
-if err != nil {
+func abortByErrorKind(c *gin.Context, err error) {
 	var pe *polipage.Error
-	if errors.As(err, &pe) {
-		switch {
-		case pe.IsAuthError():       c.AbortWithStatus(http.StatusUnauthorized)
-		case pe.IsRateLimitError():  c.AbortWithStatus(http.StatusTooManyRequests)
-		case pe.IsNetworkError():    c.AbortWithStatus(http.StatusBadGateway)
-		default:                     c.AbortWithStatus(http.StatusInternalServerError)
-		}
+	if !errors.As(err, &pe) {
+		c.AbortWithStatus(http.StatusInternalServerError)
 		return
 	}
-	c.AbortWithStatus(http.StatusInternalServerError)
-	return
+	switch {
+	case pe.IsAuthError():
+		c.AbortWithStatus(http.StatusUnauthorized)
+	case pe.IsRateLimitError():
+		c.AbortWithStatus(http.StatusTooManyRequests)
+	case pe.IsNetworkError():
+		c.AbortWithStatus(http.StatusBadGateway)
+	default:
+		c.AbortWithStatus(http.StatusInternalServerError)
+	}
 }
 ```
 
@@ -216,11 +214,7 @@ Or queue the error with `c.Error(err)` and let the error handler answer.
 - `code` and `message` are the SDK's, verbatim.
 - Only `*polipage.Error` is handled (the last error on `c.Errors`); any other error is left for your own error handling, and a response the handler already wrote is never overwritten. Headers set for another answer (`Content-Disposition`, `X-Accel-Buffering`, `Content-Length`, a PDF `Content-Type`) are dropped from the JSON answer.
 
-Turn it off with one option:
-
-```go
-r.Use(polipagegin.Middleware(client, polipagegin.WithoutErrorHandler()))
-```
+Turn it off with one option: `r.Use(polipagegin.Middleware(client, polipagegin.WithoutErrorHandler()))`.
 
 `polipagegin.ErrorMiddleware()` is the same handler on its own, for when you turn it off in `Middleware` and want it somewhere else in the chain. `polipagegin.WriteError(c, err)` writes the same answer from inside a handler.
 
@@ -270,7 +264,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 POLI_CONTRACT=<path to contract.json> go test ./...
 ```
 
-The test fails without `POLI_CONTRACT`, and every case must pass. The demo manifest check also needs `curl`, `python3` and network access to `raw.githubusercontent.com`.
+The test fails without `POLI_CONTRACT`, and every case must pass. The demo manifest and docs checks also need `curl`, `python3` and network access to `raw.githubusercontent.com`. The docs check also needs the repository's history and tags.
 
 ## License
 

@@ -727,6 +727,72 @@ func TestContractDemoManifest(t *testing.T) {
 	}
 }
 
+// runGit runs git in dir and returns its output.
+func runGit(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, output)
+	}
+	return string(output)
+}
+
+// unshallow gives a shallow clone, such as CI's checkout, its history and tags:
+// check-consumer.py reads the last release from them.
+func unshallow(t *testing.T, dir string) {
+	t.Helper()
+	if strings.TrimSpace(runGit(t, dir, "rev-parse", "--is-shallow-repository")) == "true" {
+		runGit(t, dir, "fetch", "--quiet", "--unshallow", "--tags", "origin")
+	}
+}
+
+// Every demo route of the contract is documented in README.md and on the docs site, and a
+// moved contract pin has its CHANGELOG entry.
+func TestContractDocs(t *testing.T) {
+	if _, err := loadContract(os.Getenv("POLI_CONTRACT")); err != nil {
+		t.Fatal(err)
+	}
+	// The script runs at the repository root.
+	contract, err := filepath.Abs(os.Getenv("POLI_CONTRACT"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := downloadCheckConsumer(t)
+	// Only in CI: a test does not rewrite a developer's clone.
+	if os.Getenv("CI") != "" {
+		unshallow(t, "..")
+	}
+
+	cmd := exec.Command("python3", script, "docs")
+	cmd.Dir = ".."
+	cmd.Env = append(os.Environ(), "POLI_CONTRACT="+contract)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Errorf("check-consumer.py docs: %v\n%s", err, output)
+	}
+}
+
+func TestContractUnshallow(t *testing.T) {
+	origin := t.TempDir()
+	runGit(t, origin, "init", "--quiet")
+	for _, message := range []string{"released", "next"} {
+		runGit(t, origin, "-c", "user.name=t", "-c", "user.email=t@t.invalid", "-c", "commit.gpgsign=false",
+			"commit", "--quiet", "--allow-empty", "--message", message)
+	}
+	runGit(t, origin, "tag", "v1.0.0", "HEAD~1")
+	clone := filepath.Join(t.TempDir(), "clone")
+	runGit(t, origin, "clone", "--quiet", "--depth", "1", "file://"+origin, clone)
+
+	unshallow(t, clone)
+
+	if tags := runGit(t, clone, "tag", "--merged", "HEAD"); tags != "v1.0.0\n" {
+		t.Errorf("tags of the clone = %q, want v1.0.0", tags)
+	}
+	// A full clone is left as it is.
+	unshallow(t, clone)
+}
+
 func TestContractMissingFails(t *testing.T) {
 	if _, err := loadContract(""); err == nil || !strings.Contains(err.Error(), "POLI_CONTRACT is not set") {
 		t.Errorf("loadContract without a path = %v, want an error naming POLI_CONTRACT", err)

@@ -3,6 +3,11 @@ title: Responses
 description: PDF, PDFStream, Preview and DocumentRedirect write Gin responses with the right Content-Type, Cache-Control and Content-Disposition.
 ---
 
+import { Code } from '@astrojs/starlight/components';
+import { goFunc } from '../../../go-snippet.js';
+import handlers from '../../../../../example-app/handlers.go?raw';
+import recipes from '../../../../../example-app/recipes.go?raw';
+
 `polipagegin.PDF`, `PDFStream`, `Preview` and `DocumentRedirect` write Gin responses with the headers Poli Page documents need: `Content-Type`, `Cache-Control: no-store, private`, `X-Content-Type-Options: nosniff`, and an RFC 5987 `Content-Disposition`. Handlers stay focused on the render call.
 
 ## PDF
@@ -51,6 +56,26 @@ Content-Disposition: attachment; filename="facture-_l_ve.pdf"; filename*=UTF-8''
 
 `polipagegin.DocumentRedirect(c, descriptor)` answers `302 Found` with `Location` set to the descriptor's `PresignedPDFURL` and `Cache-Control: no-store, private`. It writes no body: the browser fetches the PDF straight from object storage. A presigned URL lives about 15 minutes, so fetch the descriptor with `Documents.Get` when you need a fresh one.
 
+## Example app routes
+
+The [example app](https://github.com/poli-page/gin/tree/main/example-app) serves these demo routes. Each handler calls the SDK and queues an error with `c.Error(err)`, which the middleware answers as JSON.
+
+| Route | SDK call | Answer |
+| --- | --- | --- |
+| `GET /render/pdf` | `Render.PDF` | `polipagegin.PDF` |
+| `GET /render/stream` | `Render.PDFStream` | `polipagegin.PDFStream` |
+| `GET /render/preview` | `Render.Preview` | `polipagegin.Preview` |
+| `POST /render/file` | `polipage.RenderToFile` | the file's path and size as JSON |
+| `POST /documents` | `Render.Document` | the document descriptor as JSON, plus `id` |
+| `GET /documents/{id}` | `Documents.Get` | `polipagegin.DocumentRedirect` |
+| `GET /documents/{id}/preview` | `Documents.Preview` | `polipagegin.Preview` |
+| `GET /documents/{id}/thumbnails` | `Documents.Thumbnails` | the thumbnails as a JSON array |
+| `GET /documents/{id}/proof` | `Documents.Proof` | the integrity proof as JSON |
+| `GET /documents/{id}/verify` | `Documents.Get`, `Documents.Verify` | the documents with that SHA-256 as JSON |
+| `DELETE /documents/{id}` | `Documents.Delete` | `204` |
+| `GET /me` | `Auth.Whoami` | the identity of the API key as JSON |
+| `GET /errors/not-found` | `Render.PDF` | `404` with code `TEMPLATE_NOT_FOUND` |
+
 ## Gotchas
 
 - **`Cache-Control: no-store, private` is the safe default.** Documents are tenant-scoped, and a shared proxy must never cache them.
@@ -61,40 +86,11 @@ Content-Disposition: attachment; filename="facture-_l_ve.pdf"; filename*=UTF-8''
 
 ## Example
 
-```go
-// handlers.go
-func invoicePDF(c *gin.Context) {
-	client := polipagegin.ClientFrom(c)
-	pdf, err := client.Render.PDF(c.Request.Context(), polipage.RenderInput{
-		Project:  "billing",
-		Template: "invoice",
-		Data:     map[string]any{"invoiceNumber": c.Param("number")},
-	})
-	if err != nil {
-		polipagegin.WriteError(c, err)
-		return
-	}
-	polipagegin.PDF(c, pdf, polipagegin.PDFOptions{Filename: "invoice-" + c.Param("number") + ".pdf"})
-}
+<Code code={goFunc(recipes, 'invoiceHandler')} lang="go" title="example-app/recipes.go" />
 
-func documentPreview(c *gin.Context) {
-	result, err := polipagegin.ClientFrom(c).Documents.Preview(c.Request.Context(), c.Param("id"))
-	if err != nil {
-		polipagegin.WriteError(c, err)
-		return
-	}
-	polipagegin.Preview(c, result.HTML)
-}
+<Code code={goFunc(handlers, 'getDocumentPreviewHandler')} lang="go" title="example-app/handlers.go" />
 
-func documentPDF(c *gin.Context) {
-	descriptor, err := polipagegin.ClientFrom(c).Documents.Get(c.Request.Context(), c.Param("id"))
-	if err != nil {
-		polipagegin.WriteError(c, err)
-		return
-	}
-	polipagegin.DocumentRedirect(c, descriptor)
-}
-```
+<Code code={goFunc(handlers, 'getDocumentHandler')} lang="go" title="example-app/handlers.go" />
 
 ## See also
 - [Streaming](../streaming/)

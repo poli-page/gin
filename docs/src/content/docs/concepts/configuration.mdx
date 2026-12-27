@@ -3,6 +3,11 @@ title: Configuration
 description: Build the SDK client from POLI_PAGE_* environment variables with polipagegin.FromEnv, or pass option.With* values yourself.
 ---
 
+import { Code } from '@astrojs/starlight/components';
+import { goFunc } from '../../../go-snippet.js';
+import app from '../../../../../example-app/main.go?raw';
+import recipes from '../../../../../example-app/recipes.go?raw';
+
 You either construct the SDK client yourself with `option.With*` and pass it to `polipagegin.Middleware`, or call `polipagegin.FromEnv()` to load and validate the `POLI_PAGE_*` environment variables.
 
 ## Environment variables
@@ -27,58 +32,23 @@ A variable that is unset or empty falls back to the SDK default, except `POLI_PA
 
 `cfg.Options()` returns the `[]option.RequestOption` to pass to `polipage.NewClient`. Only the variables you set contribute an option, so the SDK keeps its own defaults for the rest. Combine them with programmatic options such as `option.WithLogger`:
 
-```go
-// main.go
-cfg, err := polipagegin.FromEnv()
-if err != nil {
-	log.Fatal(err)
-}
-opts := append(cfg.Options(), option.WithLogger(slog.Default()))
-client := polipage.NewClient(opts...)
-```
+<Code code={goFunc(recipes, 'newClientFromEnv')} lang="go" title="example-app/recipes.go" />
 
 ## Build the client yourself
 
 `polipagegin.Middleware` takes any `*polipage.Client`. Skip `FromEnv` when you configure the client in code:
 
-```go
-// main.go
-client := polipage.NewClient(
-	option.WithAPIKey(os.Getenv("POLI_PAGE_API_KEY")),
-	option.WithTimeout(30*time.Second),
-	option.WithMaxRetries(2),
-)
-```
+<Code code={goFunc(recipes, 'newClientInCode')} lang="go" title="example-app/recipes.go" />
 
 The SDK's options are listed in the [SDK documentation](../../reference/sdk/).
 
 ## Example
 
-```go
-// main.go
-package main
+The example app's wiring: `main` loads the configuration and serves the router that `newRouter` builds.
 
-import (
-	"log"
+<Code code={goFunc(app, 'main')} lang="go" title="example-app/main.go" />
 
-	"github.com/gin-gonic/gin"
-	polipagegin "github.com/poli-page/gin"
-	polipage "github.com/poli-page/sdk-go"
-)
-
-func main() {
-	cfg, err := polipagegin.FromEnv()
-	if err != nil {
-		log.Fatal(err) // names the offending variable
-	}
-	client := polipage.NewClient(cfg.Options()...)
-
-	r := gin.Default()
-	r.Use(polipagegin.Middleware(client))
-
-	log.Fatal(r.Run(":8080"))
-}
-```
+<Code code={goFunc(app, 'newRouter')} lang="go" title="example-app/main.go" />
 
 ## See also
 - [Client access](../client-access/)
