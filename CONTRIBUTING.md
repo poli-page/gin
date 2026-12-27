@@ -36,7 +36,7 @@ Example app tests (a separate Go module):
 
 ```bash
 cd example-app
-go test -race ./...
+POLI_CONTRACT=<path to contract.json> go test -race ./...   # see "Contract tests" below
 ```
 
 ### Contract tests
@@ -47,7 +47,7 @@ go test -race ./...
 POLI_CONTRACT=<path to contract.json> go test ./...
 ```
 
-Without `POLI_CONTRACT` the test is skipped locally and fails when `CI` is set. A case allowed to fail goes in `example-app/testdata/contract-skip.json` with its reason; a listed case that passes fails the run.
+The test fails without `POLI_CONTRACT`, and every case must pass. `sdk.pin` names the `sdk-go` commit both `go.mod` files require, and `api-contract.pin` is that commit's own pin.
 
 ## Lint, vet, build
 

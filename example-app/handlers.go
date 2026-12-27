@@ -83,10 +83,11 @@ func thumbnailOptions(c *gin.Context) (polipage.ThumbnailOptions, error) {
 }
 
 // registerRoutes wires the demo routes of the Poli Page SDK demo
-// contract (GET /render/pdf, GET|DELETE /documents/:id,
+// contract (GET /render/pdf, GET /render/stream, GET /render/preview,
+// POST /documents, GET|DELETE /documents/:id,
 // GET /documents/:id/preview, GET /documents/:id/thumbnails,
-// GET /documents/:id/proof, GET /documents/:id/verify,
-// GET /errors/not-found), a few extra SDK showcases, and the demo page
+// GET /documents/:id/proof, GET /documents/:id/verify, GET /me),
+// POST /render/file, GET /errors/not-found, and the demo page
 // (see static/demo-manifest.json). Handlers are paper-thin — pull the
 // client off c, call one SDK method, hand the result to a polipagegin
 // helper, or queue the error with c.Error for the middleware's error
@@ -119,6 +120,7 @@ func registerRoutes(r *gin.Engine, assets embed.FS) {
 
 	r.GET("/render/pdf", renderPDFHandler)
 	r.GET("/render/stream", renderPDFStreamHandler)
+	r.GET("/render/preview", renderPreviewHandler)
 	r.POST("/render/file", renderFileHandler)
 	r.POST("/documents", postDocumentHandler)
 	r.GET("/documents/:id", getDocumentHandler)
@@ -127,6 +129,7 @@ func registerRoutes(r *gin.Engine, assets embed.FS) {
 	r.GET("/documents/:id/proof", getDocumentProofHandler)
 	r.GET("/documents/:id/verify", getDocumentVerifyHandler)
 	r.DELETE("/documents/:id", deleteDocumentHandler)
+	r.GET("/me", whoamiHandler)
 	r.GET("/errors/not-found", notFoundErrorHandler)
 }
 
@@ -149,6 +152,16 @@ func renderPDFStreamHandler(c *gin.Context) {
 	}
 	defer func() { _ = body.Close() }()
 	polipagegin.PDFStream(c, body, polipagegin.PDFOptions{Filename: "welcome.pdf", Inline: true})
+}
+
+func renderPreviewHandler(c *gin.Context) {
+	client := polipagegin.ClientFrom(c)
+	result, err := client.Render.Preview(c.Request.Context(), demoInput(c))
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+	polipagegin.Preview(c, result.HTML)
 }
 
 // renderFileHandler streams a PDF straight to disk via polipage.RenderToFile.
@@ -180,13 +193,12 @@ func postDocumentHandler(c *gin.Context) {
 		_ = c.Error(err)
 		return
 	}
-	// "id" is the key the demo page reads to unlock the stored-document
-	// calls; "documentId" is the SDK's own name for it.
-	c.JSON(http.StatusOK, gin.H{
-		"id":         doc.DocumentID,
-		"documentId": doc.DocumentID,
-		"expiresAt":  doc.ExpiresAt,
-	})
+	// The whole descriptor, plus "id": the key the demo page reads to unlock
+	// the stored-document calls ("documentId" is the SDK's own name for it).
+	c.JSON(http.StatusOK, struct {
+		*polipage.DocumentDescriptor
+		ID string `json:"id"`
+	}{doc, doc.DocumentID})
 }
 
 func getDocumentHandler(c *gin.Context) {
@@ -221,7 +233,7 @@ func getDocumentThumbnailsHandler(c *gin.Context) {
 		_ = c.Error(err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"thumbnails": thumbs})
+	c.JSON(http.StatusOK, thumbs)
 }
 
 func getDocumentProofHandler(c *gin.Context) {
@@ -263,6 +275,18 @@ func deleteDocumentHandler(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+// whoamiHandler answers the identity of the API key: how it authenticates,
+// the key and its organization.
+func whoamiHandler(c *gin.Context) {
+	client := polipagegin.ClientFrom(c)
+	identity, err := client.Auth.Whoami(c.Request.Context())
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, identity)
 }
 
 // notFoundErrorHandler renders a template that does not exist so the

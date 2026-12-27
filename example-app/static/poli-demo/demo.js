@@ -4,7 +4,7 @@
 // innerHTML.
 
 const THEME_KEY = 'pp-demo-theme';
-const GROUPS = ['Render', 'Documents', 'Errors'];
+const GROUPS = ['Render', 'Documents', 'Identity', 'Errors'];
 const DEFAULTS = {
 	project: 'getting-started',
 	template: 'welcome',

@@ -6,25 +6,25 @@ package main
 // POLI_CONTRACT to its path. Every `kind: "impl"` case runs against this example app: a local
 // HTTP server answers the case's responses in order and records each request, the app's SDK
 // client points at it through polipagegin.Config (BaseURL), the case's request goes through the
-// app's Gin router, and the test compares the app's answer (status, Location, Content-Type,
-// JSON body) and the recorded SDK requests with the case's `expect`. `kind: "sdk"` cases belong
-// to the SDK and are ignored here.
+// app's Gin router, and the test compares the app's answer (status, Location, Content-Type and
+// its JSON, text or base64 body) and the recorded SDK requests with the case's `expect`.
+// `kind: "sdk"` cases belong to the SDK and are ignored here.
 //
 // The SDK keeps its default retry settings: the cases expect the default number of attempts.
 // No policy.normalizations entry applies: the app's JSON body is compared as is (its unknown
-// status and requestId are already null), and no case compares bytes.
+// status and requestId are already null).
 //
-// testdata/contract-skip.json maps the case ids allowed to fail to the reason. A listed case
-// that passes, or a listed id the contract has no impl case for, fails the run.
+// Every case must pass: the run fails unless the ids that passed are all the contract's impl ids.
 //
 // Locally: `POLI_CONTRACT=/path/to/contract.json go test -run TestContract .` from
-// example-app/. Without it the test is skipped, except when CI is set, where a missing contract
-// is an error.
+// example-app/. Without it the test fails.
 
 import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"mime"
@@ -46,13 +46,10 @@ import (
 
 // contractFormatVersion is the contract.json layout this file reads (README of
 // poli-page/api-contract).
-const contractFormatVersion = 2
+const contractFormatVersion = 4
 
 // contractTestAPIKey is the API key the app's SDK client sends to the local server.
 const contractTestAPIKey = "pp_sandbox_0123456789abcdef0123456789abcdef"
-
-// contractSkipFile lists the case ids allowed to fail, with the reason.
-const contractSkipFile = "testdata/contract-skip.json"
 
 // contractCaseTimeout bounds one case; the slowest (three attempts with the default backoff)
 // takes about 2 s.
@@ -65,7 +62,7 @@ var (
 )
 
 // ---------------------------------------------------------------------------
-// Contract format 2
+// Contract file
 // ---------------------------------------------------------------------------
 
 type contractFile struct {
@@ -90,9 +87,17 @@ type implCase struct {
 		Status      int                `json:"status"`
 		Location    *string            `json:"location"`
 		ContentType *string            `json:"contentType"`
-		JSON        json.RawMessage    `json:"json"`
 		Requests    *[]expectedRequest `json:"requests"`
+		expectedBody
 	} `json:"expect"`
+}
+
+// expectedBody is the body an impl case expects: at most one of the three, and with none the
+// body is not compared.
+type expectedBody struct {
+	JSON   json.RawMessage `json:"json"`
+	Text   *string         `json:"text"`
+	Base64 *string         `json:"base64"`
 }
 
 type expectedRequest struct {
@@ -113,7 +118,11 @@ type mockStep struct {
 	Fault   string            `json:"fault"`
 }
 
+// loadContract reads the contract.json at path, the value of POLI_CONTRACT.
 func loadContract(path string) (*contractFile, error) {
+	if path == "" {
+		return nil, errors.New(`POLI_CONTRACT is not set: give it the path of the contract.json pinned in api-contract.pin (in CI, the output "path" of the "API contract" step)`)
+	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -165,6 +174,9 @@ func prepareCase(raw json.RawMessage, origin string) (*implCase, error) {
 	if c.Expect.Status == 0 {
 		return nil, fmt.Errorf("expect has no status")
 	}
+	if err := c.Expect.validate(); err != nil {
+		return nil, fmt.Errorf("expect: %w", err)
+	}
 	if c.Expect.Requests != nil {
 		for i, r := range *c.Expect.Requests {
 			if r.Auth != "bearer" && r.Auth != "none" {
@@ -205,24 +217,25 @@ func prepareCase(raw json.RawMessage, origin string) (*implCase, error) {
 	return &c, nil
 }
 
-func loadSkipList() (map[string]string, error) {
-	raw, err := os.ReadFile(contractSkipFile)
-	if err != nil {
-		return nil, err
+// validate refuses a body with more than one form, and a base64 that does not decode.
+func (b expectedBody) validate() error {
+	forms := 0
+	if b.JSON != nil {
+		forms++
 	}
-	var entries map[string]any
-	if err := json.Unmarshal(raw, &entries); err != nil || entries == nil {
-		return nil, fmt.Errorf("%s must be an object of case id to reason", contractSkipFile)
+	if b.Text != nil {
+		forms++
 	}
-	skip := make(map[string]string, len(entries))
-	for id, reason := range entries {
-		text, ok := reason.(string)
-		if !ok || strings.TrimSpace(text) == "" {
-			return nil, fmt.Errorf("%s: %q needs a reason", contractSkipFile, id)
+	if b.Base64 != nil {
+		forms++
+		if _, err := base64.StdEncoding.DecodeString(*b.Base64); err != nil {
+			return fmt.Errorf("base64: %w", err)
 		}
-		skip[id] = text
 	}
-	return skip, nil
+	if forms > 1 {
+		return errors.New("more than one of json, text, base64")
+	}
+	return nil
 }
 
 // ---------------------------------------------------------------------------
@@ -470,6 +483,27 @@ func compare(label string, got, want any) string {
 	return fmt.Sprintf("%s differ\n  want: %s\n  got:  %s", label, wantJSON, gotJSON)
 }
 
+// compareBody returns what differs between the app's body and the expected one: JSON is parsed
+// and compared field for field, text exactly and base64 byte for byte.
+func compareBody(want expectedBody, body []byte) string {
+	switch {
+	case want.JSON != nil:
+		var wantValue, gotValue any
+		if err := json.Unmarshal(want.JSON, &wantValue); err != nil {
+			return "expect.json: " + err.Error()
+		}
+		if err := json.Unmarshal(body, &gotValue); err != nil {
+			return "body is not JSON: " + string(body)
+		}
+		return compare("json", gotValue, wantValue)
+	case want.Text != nil:
+		return compare("text", string(body), *want.Text)
+	case want.Base64 != nil:
+		return compare("base64", base64.StdEncoding.EncodeToString(body), *want.Base64)
+	}
+	return ""
+}
+
 // runCase runs one impl case against the example app and returns what differs from the case.
 func runCase(raw json.RawMessage) []string {
 	server := newMockServer()
@@ -520,15 +554,8 @@ func runCase(raw json.RawMessage) []string {
 			problems = append(problems, fmt.Sprintf("contentType: want %q, got %q", *c.Expect.ContentType, got))
 		}
 	}
-	if c.Expect.JSON != nil {
-		var want, got any
-		if err := json.Unmarshal(c.Expect.JSON, &want); err != nil {
-			problems = append(problems, "expect.json: "+err.Error())
-		} else if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
-			problems = append(problems, "body is not JSON: "+w.Body.String())
-		} else if diff := compare("json", got, want); diff != "" {
-			problems = append(problems, diff)
-		}
+	if diff := compareBody(c.Expect.expectedBody, w.Body.Bytes()); diff != "" {
+		problems = append(problems, diff)
 	}
 	if c.Expect.Requests != nil {
 		if diff := compare("requests", describeRequests(server.recorded(), contractTestAPIKey, *c.Expect.Requests), *c.Expect.Requests); diff != "" {
@@ -539,18 +566,7 @@ func runCase(raw json.RawMessage) []string {
 }
 
 func TestContract(t *testing.T) {
-	path := os.Getenv("POLI_CONTRACT")
-	if path == "" {
-		if os.Getenv("CI") != "" {
-			t.Fatal(`POLI_CONTRACT is not set: in CI the "API contract" step must provide contract.json (poli-page/api-contract action, output "path")`)
-		}
-		t.Skip("API contract tests skipped: set POLI_CONTRACT to a contract.json path")
-	}
-	contract, err := loadContract(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	skip, err := loadSkipList()
+	contract, err := loadContract(os.Getenv("POLI_CONTRACT"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -560,7 +576,7 @@ func TestContract(t *testing.T) {
 		raw       json.RawMessage
 	}
 	var cases []namedCase
-	ids := map[string]bool{}
+	var ids []string
 	for i, raw := range contract.Cases {
 		var head struct {
 			caseHeader
@@ -571,11 +587,11 @@ func TestContract(t *testing.T) {
 		}
 		switch head.Kind {
 		case "impl":
-			if ids[head.ID] {
+			if slices.Contains(ids, head.ID) {
 				t.Errorf("cases[%d]: duplicate impl case id %q", i, head.ID)
 				continue
 			}
-			ids[head.ID] = true
+			ids = append(ids, head.ID)
 			cases = append(cases, namedCase{head.ID, head.Title, raw})
 		case "sdk":
 			// The SDK's own cases: its repository runs them.
@@ -586,25 +602,97 @@ func TestContract(t *testing.T) {
 	if len(cases) == 0 {
 		t.Fatal(`the contract has no "impl" case`)
 	}
-	for id := range skip {
-		if !ids[id] {
-			t.Errorf("%s lists %q, which the contract has no impl case for: remove it from %s", contractSkipFile, id, contractSkipFile)
+
+	var mu sync.Mutex
+	passed := map[string]bool{}
+	// Cleanup runs once every parallel case has returned.
+	t.Cleanup(func() {
+		if filtersSubtests("test.run") || filtersSubtests("test.skip") {
+			t.Log("a -run or -skip filter is set: not checking that every case passed")
+			return
 		}
-	}
+		mu.Lock()
+		defer mu.Unlock()
+		if missing := unpassedCases(ids, passed); len(missing) > 0 {
+			t.Errorf("%d contract cases did not pass: %s", len(missing), strings.Join(missing, ", "))
+		}
+	})
 
 	gin.SetMode(gin.TestMode)
 	for _, c := range cases {
 		t.Run(c.id, func(t *testing.T) {
 			t.Parallel()
-			problems := runCase(c.raw)
-			reason, listed := skip[c.id]
-			switch {
-			case !listed && len(problems) > 0:
+			if problems := runCase(c.raw); len(problems) > 0 {
 				t.Errorf("%s\n%s", c.title, strings.Join(problems, "\n"))
-			case listed && len(problems) == 0:
-				t.Errorf("%s passes now: remove it from %s", c.id, contractSkipFile)
-			case listed:
-				t.Skipf("expected to fail (%s): %s", reason, strings.Join(problems, "\n"))
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			passed[c.id] = true
+		})
+	}
+}
+
+// filtersSubtests reports whether the go test flag name selects subtests: only a pattern with a
+// "/" can leave some cases of TestContract out.
+func filtersSubtests(name string) bool {
+	return strings.Contains(flag.Lookup(name).Value.String(), "/")
+}
+
+// unpassedCases returns the impl ids that did not pass.
+func unpassedCases(ids []string, passed map[string]bool) []string {
+	var missing []string
+	for _, id := range ids {
+		if !passed[id] {
+			missing = append(missing, id)
+		}
+	}
+	return missing
+}
+
+func TestContractUnpassedCases(t *testing.T) {
+	for name, tc := range map[string]struct {
+		passed map[string]bool
+		want   []string
+	}{
+		"all passed":     {map[string]bool{"a": true, "b": true}, nil},
+		"one not passed": {map[string]bool{"a": true}, []string{"b"}},
+		"nothing ran":    {nil, []string{"a", "b"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := unpassedCases([]string{"a", "b"}, tc.passed); !slices.Equal(got, tc.want) {
+				t.Errorf("unpassedCases = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestContractMissingFails(t *testing.T) {
+	if _, err := loadContract(""); err == nil || !strings.Contains(err.Error(), "POLI_CONTRACT is not set") {
+		t.Errorf("loadContract without a path = %v, want an error naming POLI_CONTRACT", err)
+	}
+}
+
+func TestContractCompareBody(t *testing.T) {
+	text := "<p>a</p>"
+	encoded := base64.StdEncoding.EncodeToString([]byte("%PDF"))
+	for name, tc := range map[string]struct {
+		want expectedBody
+		body string
+		same bool
+	}{
+		"same JSON":       {expectedBody{JSON: json.RawMessage(`{"a":1}`)}, `{ "a": 1 }`, true},
+		"other JSON":      {expectedBody{JSON: json.RawMessage(`{"a":1}`)}, `{"a":2}`, false},
+		"not JSON":        {expectedBody{JSON: json.RawMessage(`{"a":1}`)}, `a`, false},
+		"same text":       {expectedBody{Text: &text}, text, true},
+		"other text":      {expectedBody{Text: &text}, text + "\n", false},
+		"same bytes":      {expectedBody{Base64: &encoded}, "%PDF", true},
+		"other bytes":     {expectedBody{Base64: &encoded}, "%PDG", false},
+		"nothing to read": {expectedBody{}, "anything", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if diff := compareBody(tc.want, []byte(tc.body)); (diff == "") != tc.same {
+				t.Errorf("compareBody = %q, want same = %v", diff, tc.same)
 			}
 		})
 	}

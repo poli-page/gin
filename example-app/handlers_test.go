@@ -108,7 +108,7 @@ func TestPostDocument_AnswersTheIDTheKitReads(t *testing.T) {
 // The fake API fails the test when called, so only gin's own unmatched-route
 // 404 passes, never an upstream 404 relayed by the error handler.
 func TestRemovedDemoRoutes_AreGone(t *testing.T) {
-	removed := []string{"/render/preview", "/render/error", "/api/render/preview", "/api/render/error"}
+	removed := []string{"/render/error", "/api/render/preview", "/api/render/error"}
 	r := newDemoServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		t.Errorf("fake API called for %s %s", req.Method, req.URL.Path)
 		w.WriteHeader(http.StatusOK)
@@ -305,14 +305,16 @@ func TestRenderStreamDemo_SDKErrorsAreAnsweredAsJSON(t *testing.T) {
 func templateNotFoundAPI(t *testing.T) (handler http.Handler, lastBody func() map[string]any) {
 	t.Helper()
 	var gotBody map[string]any
-	api := http.NewServeMux()
-	api.HandleFunc("POST /v1/render", func(w http.ResponseWriter, r *http.Request) {
+	notFound := func(w http.ResponseWriter, r *http.Request) {
 		assert.NoError(t, json.NewDecoder(r.Body).Decode(&gotBody))
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("X-Request-Id", "req_demo_2")
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte(`{"error":"TEMPLATE_NOT_FOUND","detail":"Template not found"}`))
-	})
+	}
+	api := http.NewServeMux()
+	api.HandleFunc("POST /v1/render", notFound)
+	api.HandleFunc("POST /v1/preview", notFound)
 	return api, func() map[string]any { return gotBody }
 }
 
@@ -322,6 +324,7 @@ func TestRenderDemos_TakeProjectTemplateAndNameFromTheQuery(t *testing.T) {
 		{http.MethodGet, "/render/stream"},
 		{http.MethodPost, "/render/file"},
 		{http.MethodPost, "/documents"},
+		{http.MethodGet, "/render/preview"},
 	}
 	cases := []struct {
 		name  string
@@ -460,6 +463,7 @@ type demoManifest struct {
 	Setup     string `json:"setup"`
 	Calls     []struct {
 		ID     string `json:"id"`
+		Group  string `json:"group"`
 		Method string `json:"method"`
 		Route  string `json:"route"`
 		Code   string `json:"code"`
@@ -514,7 +518,7 @@ func TestDemoManifest_EveryCodeIsTheHandlersOwnSource(t *testing.T) {
 	source, err := os.ReadFile("handlers.go")
 	require.NoError(t, err)
 
-	require.Len(t, m.Calls, 11)
+	require.Len(t, m.Calls, 13)
 	for _, call := range m.Calls {
 		t.Run(call.ID, func(t *testing.T) {
 			require.NotEmpty(t, strings.TrimSpace(call.Code))
@@ -594,6 +598,18 @@ func TestSDKPin_IsTheCommitGoModRequires(t *testing.T) {
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(strings.TrimSpace(string(pin))), 12)
 	assert.Equal(t, string(match[1]), strings.TrimSpace(string(pin))[:12])
+}
+
+// The kit lists only the groups it knows: a call of another group would not be on the page.
+func TestDemoManifest_EveryGroupIsOneTheKitShows(t *testing.T) {
+	script, err := os.ReadFile("static/poli-demo/demo.js")
+	require.NoError(t, err)
+	groups := regexp.MustCompile(`(?m)^const GROUPS = \[(.*)\];$`).FindSubmatch(script)
+	require.NotNil(t, groups, "demo.js has no GROUPS list")
+
+	for _, call := range readManifest(t).Calls {
+		assert.Contains(t, string(groups[1]), "'"+call.Group+"'", "call %s", call.ID)
+	}
 }
 
 func TestPoliDemoKit_EveryFileMatchesItsStamp(t *testing.T) {
