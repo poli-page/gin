@@ -20,7 +20,6 @@ const secondaryTestKey = "pp_sandbox_fedcba9876543210fedcba9876543210"
 // of the last request.
 func newRecipeAPI(t *testing.T) (url string, authorization *string, lastBody func() map[string]any) {
 	t.Helper()
-	gin.SetMode(gin.TestMode)
 	handler, lastBody := templateNotFoundAPI(t)
 	authorization = new(string)
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -86,7 +85,6 @@ func TestInvoiceRouter_RendersTheNumberedInvoiceAndWritesItsError(t *testing.T) 
 }
 
 func TestInvoiceHandler_AnswersThePDFNamedAfterTheInvoice(t *testing.T) {
-	gin.SetMode(gin.TestMode)
 	var origin string
 	api := http.NewServeMux()
 	api.HandleFunc("POST /v1/render", func(w http.ResponseWriter, _ *http.Request) {
@@ -105,6 +103,17 @@ func TestInvoiceHandler_AnswersThePDFNamedAfterTheInvoice(t *testing.T) {
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Equal(t, "%PDF-1.7", w.Body.String())
 	assert.Contains(t, w.Header().Get("Content-Disposition"), `filename="invoice-INV-7.pdf"`)
+}
+
+func TestMountInvoices_RendersWithTheClient(t *testing.T) {
+	apiURL, _, lastBody := newRecipeAPI(t)
+	r := gin.New()
+	mountInvoices(r, testClient(apiURL, demoTestKey))
+
+	w := get(r, "/invoices/INV-7")
+
+	assert.Equal(t, map[string]any{"invoiceNumber": "INV-7"}, lastBody()["data"])
+	assert.Equal(t, http.StatusNotFound, w.Code)
 }
 
 func TestMountDevGroup_UsesTheSecondClientUnderDevOnly(t *testing.T) {

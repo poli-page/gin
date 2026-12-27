@@ -3,6 +3,9 @@ title: Install
 description: Install github.com/poli-page/gin and github.com/poli-page/sdk-go, set your API key and add the middleware.
 ---
 
+import { Code } from '@astrojs/starlight/components';
+import quickstart from '../../../../../example-app/quickstart/main.go?raw';
+
 The Gin integration is the Go module `github.com/poli-page/gin`. It wraps the Go SDK, `github.com/poli-page/sdk-go`, so you install both and add `polipagegin.Middleware` to your router once.
 
 ## Requirements
@@ -55,31 +58,9 @@ Install `polipagegin.Middleware(client)` once on your router. It attaches the SD
 
 ## Example
 
-```go
-// main.go
-package main
+A whole app with one PDF route, which [Quick start](../quick-start/) walks through:
 
-import (
-	"log"
-	"os"
-
-	"github.com/gin-gonic/gin"
-	polipagegin "github.com/poli-page/gin"
-	polipage "github.com/poli-page/sdk-go"
-	"github.com/poli-page/sdk-go/option"
-)
-
-func main() {
-	client := polipage.NewClient(
-		option.WithAPIKey(os.Getenv("POLI_PAGE_API_KEY")),
-	)
-
-	r := gin.Default() // includes gin.Recovery()
-	r.Use(polipagegin.Middleware(client))
-
-	log.Fatal(r.Run(":8080"))
-}
-```
+<Code code={quickstart} lang="go" title="example-app/quickstart/main.go" />
 
 ## See also
 - [Quick start](../quick-start/)

@@ -235,7 +235,7 @@ The documentation site, <https://poli-page.github.io/gin/>, covers each topic on
 - [Middleware](https://poli-page.github.io/gin/concepts/middleware/) — `Middleware` lifecycle, `ClientFrom` semantics, multiple-client patterns, request-scoped context propagation.
 - [Responses](https://poli-page.github.io/gin/concepts/responses/) — All four response helpers, their headers, and the RFC 5987 filename encoding.
 - [Streaming](https://poli-page.github.io/gin/concepts/streaming/) — Stream multi-MB PDFs through `Render.PDFStream` and `polipagegin.PDFStream`.
-- [Observability](https://poli-page.github.io/gin/production/observability/) — Wire `option.WithOnRetry` / `option.WithOnError` into your logger, metrics, or `gin.Context` for per-request audit logs.
+- [Observability](https://poli-page.github.io/gin/production/observability/) — Wire `option.WithOnRetry` / `option.WithOnError` into your logger or metrics, and log the render error of each request.
 - [The polipage-render CLI](https://poli-page.github.io/gin/concepts/cli/) — Every `polipage-render` flag, exit codes, and CI recipes.
 - [Testing](https://poli-page.github.io/gin/production/testing/) — Stub the SDK client behind a domain interface so handler tests never touch the network.
 

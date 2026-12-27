@@ -3,81 +3,29 @@ title: Testing
 description: Fake the SDK behind a narrow interface in Gin handler tests, pin gin.TestMode, and keep one live smoke test behind a build tag.
 ---
 
+import { Code } from '@astrojs/starlight/components';
+import { goFunc } from '../../../go-snippet.js';
+import renderer from '../../../../../example-app/renderer.go?raw';
+import rendererTest from '../../../../../example-app/renderer_test.go?raw';
+import mainTest from '../../../../../example-app/main_test.go?raw';
+import stub from '../../../../../example-app/stub_test.go?raw';
+import liveTest from '../../../../../tests/integration/render_against_live_test.go?raw';
+
 `*polipage.Client` is a concrete struct, not an interface. That suits the SDK, but a handler test cannot swap it for a fake directly. The idiomatic Go answer is for the consumer to define a narrow interface with only the methods its code calls, and to fake that in tests. This integration ships no generic interface, and no handler test needs to reach `api.poli.page`.
 
 ## Define a narrow interface
 
 `*polipage.Client.Render` satisfies the interface in production, since Go interfaces are structural. In tests you implement it with a struct.
 
-```go
-// internal/render/render.go
-package render
+<Code code={renderer} lang="go" title="example-app/renderer.go" />
 
-import (
-	"context"
-
-	"github.com/poli-page/sdk-go"
-	"github.com/poli-page/sdk-go/option"
-)
-
-// InvoiceRenderer is what InvoiceController needs from the SDK — nothing more.
-type InvoiceRenderer interface {
-	PDF(ctx context.Context, in polipage.RenderInput, opts ...option.RequestOption) ([]byte, error)
-}
-```
-
-Wire it into the handler. Production sets `Renderer` to `client.Render`, and tests set a fake:
-
-```go
-// internal/http/invoice_handler.go
-package http
-
-import (
-	"github.com/gin-gonic/gin"
-	"github.com/poli-page/sdk-go"
-	polipagegin "github.com/poli-page/gin"
-
-	"myapp/internal/render"
-)
-
-type InvoiceHandler struct {
-	Renderer render.InvoiceRenderer
-}
-
-func (h *InvoiceHandler) Show(c *gin.Context) {
-	pdf, err := h.Renderer.PDF(c.Request.Context(), polipage.RenderInput{
-		Project:  "billing",
-		Template: "invoice",
-		Data:     map[string]any{"invoiceNumber": c.Param("id")},
-	})
-	if err != nil {
-		polipagegin.WriteError(c, err)
-		return
-	}
-	polipagegin.PDF(c, pdf, polipagegin.PDFOptions{Filename: "invoice.pdf"})
-}
-```
+The handler holds that interface. Production sets `Renderer` to `client.Render`, as `mountInvoices` does, and tests set a fake.
 
 ## Pin gin.TestMode
 
-Put a `TestMain` in a package-level `main_test.go`, once. Without `TestMode`, Gin prints route registration noise and logs recovered panics differently, which makes CI output harder to read.
+Put a `TestMain` in the package's `main_test.go`, once. Without `TestMode`, Gin prints route registration noise and logs recovered panics differently, which makes CI output harder to read.
 
-```go
-// internal/http/main_test.go
-package http_test
-
-import (
-	"os"
-	"testing"
-
-	"github.com/gin-gonic/gin"
-)
-
-func TestMain(m *testing.M) {
-	gin.SetMode(gin.TestMode)
-	os.Exit(m.Run())
-}
-```
+<Code code={mainTest} lang="go" title="example-app/main_test.go" />
 
 ## Fake the interface
 
@@ -91,16 +39,7 @@ No network, no `httptest.Server` faking the API, no `polipagegin.Middleware`. Th
 
 If the handler pulls the client with `polipagegin.ClientFrom(c)`, install a stub client under the context key with a small helper:
 
-```go
-// internal/http/testutil/middleware.go
-func StubClient(t *testing.T, stub *polipage.Client) gin.HandlerFunc {
-	t.Helper()
-	return func(c *gin.Context) {
-		c.Set(polipagegin.ContextKey, stub)
-		c.Next()
-	}
-}
-```
+<Code code={goFunc(stub, 'stubClient')} lang="go" title="example-app/stub_test.go" />
 
 Building a `*polipage.Client` for a test usually means calling the real API. At that point a `pp_sandbox_…` key and an integration test are the honest choice. The narrow interface remains the better default for unit-level handler tests.
 
@@ -108,54 +47,7 @@ Building a `*polipage.Client` for a test usually means calling the real API. At 
 
 Keep one smoke test per repo. It lives in `tests/integration/` behind a build tag and skips unless the key is a sandbox key. Run it with `go test -tags=integration ./tests/integration/...`. `POLI_PAGE_BASE_URL` is optional: when set, the test targets that API host, and otherwise the SDK default. The test proves the wiring, the response shape and a real round trip, and nothing the SDK already tests.
 
-```go
-// tests/integration/render_against_live_test.go
-//go:build integration
-
-package integration
-
-import (
-	"context"
-	"os"
-	"strings"
-	"testing"
-	"time"
-
-	"github.com/poli-page/sdk-go"
-	"github.com/poli-page/sdk-go/option"
-)
-
-func TestRenderAgainstLiveAPI(t *testing.T) {
-	key := os.Getenv("POLI_PAGE_API_KEY")
-	if !strings.HasPrefix(key, "pp_sandbox_") {
-		t.Skip("POLI_PAGE_API_KEY is not a pp_sandbox_ key")
-	}
-
-	opts := []option.RequestOption{
-		option.WithAPIKey(key),
-		option.WithTimeout(30 * time.Second),
-	}
-	if baseURL := os.Getenv("POLI_PAGE_BASE_URL"); baseURL != "" {
-		opts = append(opts, option.WithBaseURL(baseURL))
-	}
-	client := polipage.NewClient(opts...)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	pdf, err := client.Render.PDF(ctx, polipage.RenderInput{
-		Project:  "billing",
-		Template: "invoice",
-		Data:     map[string]any{"invoiceNumber": "ci"},
-	})
-	if err != nil {
-		t.Fatalf("render failed: %v", err)
-	}
-	if len(pdf) < 100 {
-		t.Fatalf("pdf too small: %d bytes", len(pdf))
-	}
-}
-```
+<Code code={liveTest} lang="go" title="tests/integration/render_against_live_test.go" />
 
 ## Gotchas
 
@@ -169,54 +61,7 @@ func TestRenderAgainstLiveAPI(t *testing.T) {
 
 A full handler test with a fake renderer. Run it with `go test -race ./...`.
 
-```go
-// internal/http/invoice_handler_test.go
-package http_test
-
-import (
-	"context"
-	"net/http"
-	"net/http/httptest"
-	"testing"
-
-	"github.com/gin-gonic/gin"
-	"github.com/poli-page/sdk-go"
-	"github.com/poli-page/sdk-go/option"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
-	apphttp "myapp/internal/http"
-)
-
-type fakeRenderer struct {
-	called  bool
-	gotIn   polipage.RenderInput
-	wantErr error
-	wantPDF []byte
-}
-
-func (f *fakeRenderer) PDF(_ context.Context, in polipage.RenderInput, _ ...option.RequestOption) ([]byte, error) {
-	f.called = true
-	f.gotIn = in
-	return f.wantPDF, f.wantErr
-}
-
-func TestInvoiceHandler_Show(t *testing.T) {
-	r := gin.New() // TestMain already pinned gin.TestMode.
-	fake := &fakeRenderer{wantPDF: []byte("%PDF-1.4")}
-	h := &apphttp.InvoiceHandler{Renderer: fake}
-	r.GET("/invoices/:id", h.Show)
-
-	req := httptest.NewRequest(http.MethodGet, "/invoices/42", http.NoBody)
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, req)
-
-	require.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, "application/pdf", w.Header().Get("Content-Type"))
-	assert.True(t, fake.called)
-	assert.Equal(t, "42", fake.gotIn.Data["invoiceNumber"])
-}
-```
+<Code code={rendererTest} lang="go" title="example-app/renderer_test.go" />
 
 ## See also
 - [Middleware](../../concepts/middleware/)

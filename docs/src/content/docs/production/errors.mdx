@@ -3,6 +3,11 @@ title: Errors
 description: How *polipage.Error surfaces in Gin, what the error handler answers, and how to handle SDK errors yourself.
 ---
 
+import { Code } from '@astrojs/starlight/components';
+import { goFunc } from '../../../go-snippet.js';
+import quickstart from '../../../../../example-app/quickstart/main.go?raw';
+import recipes from '../../../../../example-app/recipes.go?raw';
+
 The SDK returns one error type, `*polipage.Error`, with predicate methods instead of a type per category. The middleware turns a queued `*polipage.Error` into a JSON answer, or you handle errors inline.
 
 ## The error
@@ -44,57 +49,17 @@ The handler is narrow on purpose:
 
 ## Handle errors yourself
 
-Turn the handler off with one option, and use `polipagegin.ErrorMiddleware()` elsewhere in the chain if you want it on a single group:
+Turn the handler off with one option, `polipagegin.Middleware(client, polipagegin.WithoutErrorHandler())`, and use `polipagegin.ErrorMiddleware()` elsewhere in the chain if you want it on a single group.
 
-```go
-// main.go
-r.Use(polipagegin.Middleware(client, polipagegin.WithoutErrorHandler()))
-```
+Or branch inline: when a render call fails, pass its error to a function such as this one and return.
 
-Or branch inline:
-
-```go
-// invoice_handler.go
-pdf, err := client.Render.PDF(c.Request.Context(), input)
-if err != nil {
-	var pe *polipage.Error
-	if errors.As(err, &pe) {
-		switch {
-		case pe.IsAuthError():
-			c.AbortWithStatus(http.StatusUnauthorized)
-		case pe.IsRateLimitError():
-			c.AbortWithStatus(http.StatusTooManyRequests)
-		case pe.IsNetworkError():
-			c.AbortWithStatus(http.StatusBadGateway)
-		default:
-			c.AbortWithStatus(http.StatusInternalServerError)
-		}
-		return
-	}
-	c.AbortWithStatus(http.StatusInternalServerError)
-	return
-}
-```
+<Code code={goFunc(recipes, 'abortByErrorKind')} lang="go" title="example-app/recipes.go" />
 
 ## Example
 
-```go
-// handlers.go
-func invoiceHandler(c *gin.Context) {
-	client := polipagegin.ClientFrom(c)
+A handler that queues the error, which the middleware answers as JSON:
 
-	pdf, err := client.Render.PDF(c.Request.Context(), polipage.RenderInput{
-		Project:  "billing",
-		Template: "invoice",
-		Data:     map[string]any{"invoiceNumber": "INV-001"},
-	})
-	if err != nil {
-		_ = c.Error(err) // the middleware answers it as JSON
-		return
-	}
-	polipagegin.PDF(c, pdf, polipagegin.PDFOptions{Filename: "invoice.pdf"})
-}
-```
+<Code code={goFunc(quickstart, 'invoiceHandler')} lang="go" title="example-app/quickstart/main.go" />
 
 ## See also
 - [Middleware](../../concepts/middleware/)

@@ -25,7 +25,6 @@ const demoTestKey = "pp_sandbox_0123456789abcdef0123456789abcdef"
 // client pointed at a fake Poli Page API.
 func newDemoServer(t *testing.T, api http.Handler) *gin.Engine {
 	t.Helper()
-	gin.SetMode(gin.TestMode)
 	fake := httptest.NewServer(api)
 	t.Cleanup(fake.Close)
 
@@ -282,7 +281,6 @@ func TestRenderStreamDemo_SDKErrorsAreAnsweredAsJSON(t *testing.T) {
 			fake.Start()
 			t.Cleanup(fake.Close)
 			origin = fake.URL
-			gin.SetMode(gin.TestMode)
 			r, err := newRouter(polipagegin.Config{APIKey: demoTestKey, BaseURL: fake.URL})
 			require.NoError(t, err)
 

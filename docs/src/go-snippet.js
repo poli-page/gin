@@ -6,3 +6,20 @@ export function goFunc(source, name) {
   if (!found) throw new Error(`no func ${name} in the embedded Go source`);
   return found[0];
 }
+
+/**
+ * The top-level declaration `name`: a func or method without its body, a struct without its
+ * unexported fields and their comments, or a one-line type, const or var. The build fails without it.
+ */
+export function goDecl(source, name) {
+  const found = source.match(
+    new RegExp(
+      `^func (?:\\([^)]*\\) )?${name}\\(.*(?= \\{$)` +
+        `|^type ${name} struct \\{$[\\s\\S]*?^}$` +
+        `|^(?:type|const|var) ${name}\\b.*[^{(\\n]$`,
+      'm',
+    ),
+  );
+  if (!found) throw new Error(`no declaration ${name} in the embedded Go source`);
+  return found[0].replace(/^(?:\t\/\/.*\n)*\t[a-z]\w* .*\n/gm, '').replace(/\n\n(?=})/, '\n');
+}

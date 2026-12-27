@@ -61,7 +61,7 @@ go build ./...
 
 ## Docs site
 
-The documentation site is an Astro Starlight project in `docs/`, published to <https://poli-page.github.io/gin/> by `.github/workflows/docs.yml` on a published release and on a push to `main` that changes `docs/**`, `CHANGELOG.md`, `MIGRATION.md`, `LICENSE` or that workflow. A push that changes only `example-app/` does not redeploy the site: run the Docs workflow by hand. Its pages are in `docs/src/content/docs/`. A page that changes behavior, a flag or an environment variable changes with the code. Go snippets come from `example-app/`: a page imports a file with `?raw` and shows a function with `goFunc`, and a README fence copies the source named by the `<!-- embed: … -->` comment above it (`example-app/snippets_test.go` checks both). To build it locally:
+The documentation site is an Astro Starlight project in `docs/`, published to <https://poli-page.github.io/gin/> by `.github/workflows/docs.yml` on a published release and on a push to `main` that changes `docs/**`, `CHANGELOG.md`, `MIGRATION.md`, `LICENSE` or that workflow. A push that changes only `example-app/`, the library's own `.go` files or `tests/integration/` does not redeploy the site: run the Docs workflow by hand. Its pages are in `docs/src/content/docs/`. A page that changes behavior, a flag or an environment variable changes with the code. Go snippets come from `example-app/`: a page imports a file with `?raw` and shows it whole, or one function with `goFunc` (the API page shows the library's own declarations with `goDecl`), and a README fence copies the source named by the `<!-- embed: … -->` comment above it (`example-app/snippets_test.go` checks both). To build it locally:
 
 ```bash
 cd docs
