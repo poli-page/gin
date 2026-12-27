@@ -107,6 +107,17 @@ func TestInvoiceHandler_AnswersThePDFNamedAfterTheInvoice(t *testing.T) {
 	assert.Contains(t, w.Header().Get("Content-Disposition"), `filename="invoice-INV-7.pdf"`)
 }
 
+func TestMountInvoices_RendersWithTheClient(t *testing.T) {
+	apiURL, _, lastBody := newRecipeAPI(t)
+	r := gin.New()
+	mountInvoices(r, testClient(apiURL, demoTestKey))
+
+	w := get(r, "/invoices/INV-7")
+
+	assert.Equal(t, map[string]any{"invoiceNumber": "INV-7"}, lastBody()["data"])
+	assert.Equal(t, http.StatusNotFound, w.Code)
+}
+
 func TestMountDevGroup_UsesTheSecondClientUnderDevOnly(t *testing.T) {
 	apiURL, authorization, _ := newRecipeAPI(t)
 	r := gin.New()
