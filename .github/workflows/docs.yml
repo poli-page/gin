@@ -1,7 +1,7 @@
 name: Docs
 on:
-  push:
-    branches: [main]
+  pull_request:
+    branches: [main, 'release/**']
     paths:
       - 'docs/**'
       - 'CHANGELOG.md'
@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pages
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
   cancel-in-progress: false
 
 jobs:
@@ -30,7 +30,7 @@ jobs:
           cache-dependency-path: docs/package-lock.json
       - name: Install docs deps
         working-directory: docs
-        run: npm ci || npm install --no-audit --no-fund
+        run: npm ci
       - name: Build docs site (astro build)
         working-directory: docs
         run: npm run build
@@ -41,6 +41,8 @@ jobs:
           path: docs/dist
 
   deploy:
+    # PRs build the site to prove it compiles; only a release or a manual run deploys.
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     # Only this job deploys: pages: write for deploy-pages, id-token: write for its
