@@ -9,7 +9,7 @@ export function goFunc(source, name) {
 
 /**
  * The top-level declaration `name`: a func or method without its body, a struct without its
- * unexported fields, or a one-line type, const or var. The build fails without it.
+ * unexported fields and their comments, or a one-line type, const or var. The build fails without it.
  */
 export function goDecl(source, name) {
   const found = source.match(
@@ -21,5 +21,5 @@ export function goDecl(source, name) {
     ),
   );
   if (!found) throw new Error(`no declaration ${name} in the embedded Go source`);
-  return found[0].replace(/^\t[a-z]\w* .*\n/gm, '').replace(/\n\n(?=})/, '\n');
+  return found[0].replace(/^(?:\t\/\/.*\n)*\t[a-z]\w* .*\n/gm, '').replace(/\n\n(?=})/, '\n');
 }

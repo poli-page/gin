@@ -25,7 +25,7 @@ import (
 var (
 	goFenceOpening = regexp.MustCompile("(?m)^[ \\t]*(?:`{3,}|~{3,})[ \\t]*(?:go|golang)\\b")
 	markedGoFence  = regexp.MustCompile("(?m)^<!-- embed: (example-app/\\S+\\.go)(?: (\\w+))? -->\n```go\n((?:.*\n)*?)```$")
-	rawImport      = regexp.MustCompile(`(?m)^import (\w+) from '((?:\.\./)+(?:(?:example-app|tests/integration)/)?\w+\.go)\?raw';$`)
+	rawImport      = regexp.MustCompile(`(?m)^import (\w+) from '((?:\.\./)+(?:(?:example-app(?:/quickstart)?|tests/integration)/)?\w+\.go)\?raw';$`)
 	embeddedFile   = regexp.MustCompile(`code=\{(\w+)\}`)
 	embeddedFunc   = regexp.MustCompile(`goFunc\((\w+), '(\w+)'\)`)
 	embeddedDecl   = regexp.MustCompile(`goDecl\((\w+), '(\w+)'\)`)
@@ -159,6 +159,7 @@ func TestSnippets_ProblemsAreReported(t *testing.T) {
 		"an embed of no import":       {"goFunc(app, 'main')", "app is not a ?raw import of a Go source"},
 		"a whole file":                {imported + "<Code code={app} />", ""},
 		"a whole file of no import":   {"<Code code={app} />", "app is not a ?raw import of a Go source"},
+		"the quickstart's file":       {"import app from '../../../../../example-app/quickstart/main.go?raw';\n<Code code={app} />", ""},
 		"a declaration":               {imported + "goDecl(app, 'newRouter')", ""},
 		"a missing declaration":       {imported + "goDecl(app, 'gone')", "no declaration gone in ../example-app/main.go"},
 		"an import with a wrong path": {"import app from '../example-app/main.go?raw';\ngoFunc(app, 'main')", "open ../docs/src/content/docs/example-app/main.go: no such file or directory"},
