@@ -47,7 +47,7 @@ POLI_CONTRACT=<path to contract.json> go test -race ./...   # see "Contract test
 POLI_CONTRACT=<path to contract.json> go test ./...
 ```
 
-The test fails without `POLI_CONTRACT`, and every case must pass. The demo manifest and docs checks also need `curl`, `python3` and network access to `raw.githubusercontent.com`: they download the contract's `check-consumer.py` at the commit `api-contract.pin` names. The docs check (every demo route documented, an "Unreleased" CHANGELOG entry once the contract pin moves) reads the last release from the git history and tags, which the test fetches itself only when `CI` is set. `sdk.pin` names the `sdk-go` commit both `go.mod` files require, and `api-contract.pin` is that commit's own pin.
+The test fails without `POLI_CONTRACT`, and every case must pass. The demo manifest and docs checks also need `curl`, `python3` and network access to `raw.githubusercontent.com`: they download the contract's `check-consumer.py` at the commit `api-contract.pin` names. The docs check (each route of the contract's `implDemo` documented; once the contract pin moves, a CHANGELOG entry under `[Unreleased]` or in a version section not yet tagged) reads the last release from the git history and tags, which the test fetches itself only when `CI` is set. `sdk.pin` names the `sdk-go` commit both `go.mod` files require, and `api-contract.pin` is that commit's own pin.
 
 ## Lint, vet, build
 
@@ -61,7 +61,7 @@ go build ./...
 
 ## Docs site
 
-The documentation site is an Astro Starlight project in `docs/`, published to <https://poli-page.github.io/gin/> by `.github/workflows/docs.yml` on every push to `main`. Its pages are in `docs/src/content/docs/`. A page that changes behavior, a flag or an environment variable changes with the code. Go snippets come from `example-app/`: a page imports a file with `?raw` and shows a function with `goFunc`, and a README fence copies the source named by the `<!-- embed: … -->` comment above it (`example-app/snippets_test.go` checks both). To build it locally:
+The documentation site is an Astro Starlight project in `docs/`, published to <https://poli-page.github.io/gin/> by `.github/workflows/docs.yml` on a published release and on a push to `main` that changes `docs/**`, `CHANGELOG.md`, `MIGRATION.md`, `LICENSE` or that workflow. A push that changes only `example-app/` does not redeploy the site: run the Docs workflow by hand. Its pages are in `docs/src/content/docs/`. A page that changes behavior, a flag or an environment variable changes with the code. Go snippets come from `example-app/`: a page imports a file with `?raw` and shows a function with `goFunc`, and a README fence copies the source named by the `<!-- embed: … -->` comment above it (`example-app/snippets_test.go` checks both). To build it locally:
 
 ```bash
 cd docs

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -20,8 +21,8 @@ import (
 )
 
 var (
-	goFenceOpening = regexp.MustCompile("(?m)^\\s*(?:`{3,}|~{3,})\\s*(?:go|golang)\\b")
-	markedGoFence  = regexp.MustCompile("(?ms)^<!-- embed: (example-app/\\S+\\.go)(?: (\\w+))? -->\n```go\n(.*?)^```$")
+	goFenceOpening = regexp.MustCompile("(?m)^[ \\t]*(?:`{3,}|~{3,})[ \\t]*(?:go|golang)\\b")
+	markedGoFence  = regexp.MustCompile("(?m)^<!-- embed: (example-app/\\S+\\.go)(?: (\\w+))? -->\n```go\n((?:.*\n)*?)```$")
 	rawImport      = regexp.MustCompile(`(?m)^import (\w+) from '((?:\.\./)+example-app/[^']+\.go)\?raw';$`)
 	embeddedFunc   = regexp.MustCompile(`goFunc\((\w+), '(\w+)'\)`)
 )
@@ -107,8 +108,9 @@ func TestSnippets_ProblemsAreReported(t *testing.T) {
 
 	for name, tc := range map[string]struct {
 		text string
-		want string
+		want string // empty when the page has no problem
 	}{
+		"a plain fence before go":     {"```\ngo test ./...\n```\ngo on reading\n", ""},
 		"an inline fence":             {"```go\nx := 1\n```\n", "1 Go fences with no embed comment"},
 		"an indented inline fence":    {"  ~~~golang\n  x := 1\n  ~~~\n", "1 Go fences with no embed comment"},
 		"a drifted copy":              {"<!-- embed: example-app/main.go main -->\n```go\nfunc main() {}\n```\n", "the fence differs from example-app/main.go main"},
@@ -120,7 +122,7 @@ func TestSnippets_ProblemsAreReported(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			_, problems := snippetProblems(page, tc.text)
 
-			assert.Equal(t, []string{tc.want}, problems)
+			assert.Equal(t, tc.want, strings.Join(problems, "\n"))
 		})
 	}
 }

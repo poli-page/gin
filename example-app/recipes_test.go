@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -17,25 +16,19 @@ import (
 
 const secondaryTestKey = "pp_sandbox_fedcba9876543210fedcba9876543210"
 
-// renderedRequest is what the fake API received for a render.
-type renderedRequest struct{ authorization, body string }
-
-// newRecipeAPI answers every render and preview with a 404 TEMPLATE_NOT_FOUND
-// and records the last request.
-func newRecipeAPI(t *testing.T) (url string, last *renderedRequest) {
+// newRecipeAPI serves templateNotFoundAPI and records the Authorization header
+// of the last request.
+func newRecipeAPI(t *testing.T) (url string, authorization *string, lastBody func() map[string]any) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	last = &renderedRequest{}
+	handler, lastBody := templateNotFoundAPI(t)
+	authorization = new(string)
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, err := io.ReadAll(r.Body)
-		assert.NoError(t, err)
-		*last = renderedRequest{r.Header.Get("Authorization"), string(body)}
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		_, _ = w.Write([]byte(`{"error":"TEMPLATE_NOT_FOUND","detail":"Template not found"}`))
+		*authorization = r.Header.Get("Authorization")
+		handler.ServeHTTP(w, r)
 	}))
 	t.Cleanup(api.Close)
-	return api.URL, last
+	return api.URL, authorization, lastBody
 }
 
 func testClient(apiURL, key string) *polipage.Client {
@@ -61,12 +54,12 @@ func TestRecipeClients_SendTheKeyOfTheEnvironment(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			apiURL, last := newRecipeAPI(t)
+			apiURL, authorization, _ := newRecipeAPI(t)
 			t.Setenv("POLI_PAGE_API_KEY", demoTestKey)
 
 			get(newInvoiceRouter(build(t, apiURL)), "/invoices/INV-7")
 
-			assert.Equal(t, "Bearer "+demoTestKey, last.authorization)
+			assert.Equal(t, "Bearer "+demoTestKey, *authorization)
 		})
 	}
 }
@@ -80,11 +73,14 @@ func TestNewClientFromEnv_ReturnsTheConfigurationError(t *testing.T) {
 }
 
 func TestInvoiceRouter_RendersTheNumberedInvoiceAndWritesItsError(t *testing.T) {
-	apiURL, last := newRecipeAPI(t)
+	apiURL, _, lastBody := newRecipeAPI(t)
 
 	w := get(newInvoiceRouter(testClient(apiURL, demoTestKey)), "/invoices/INV-7")
 
-	assert.JSONEq(t, `{"project":"billing","template":"invoice","data":{"invoiceNumber":"INV-7"}}`, last.body)
+	assert.Equal(t, map[string]any{
+		"project": "billing", "template": "invoice",
+		"data": map[string]any{"invoiceNumber": "INV-7"},
+	}, lastBody())
 	assert.Equal(t, http.StatusNotFound, w.Code)
 	assert.Contains(t, w.Body.String(), "TEMPLATE_NOT_FOUND")
 }
@@ -112,14 +108,14 @@ func TestInvoiceHandler_AnswersThePDFNamedAfterTheInvoice(t *testing.T) {
 }
 
 func TestMountDevGroup_UsesTheSecondClientUnderDevOnly(t *testing.T) {
-	apiURL, last := newRecipeAPI(t)
+	apiURL, authorization, _ := newRecipeAPI(t)
 	r := gin.New()
 	mountDevGroup(r, testClient(apiURL, demoTestKey), testClient(apiURL, secondaryTestKey))
 	r.GET("/preview", renderPreviewHandler)
 
 	for path, key := range map[string]string{"/dev/preview": secondaryTestKey, "/preview": demoTestKey} {
 		get(r, path)
-		assert.Equal(t, "Bearer "+key, last.authorization, path)
+		assert.Equal(t, "Bearer "+key, *authorization, path)
 	}
 }
 

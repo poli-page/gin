@@ -748,8 +748,8 @@ func unshallow(t *testing.T, dir string) {
 	}
 }
 
-// Every demo route of the contract is documented in README.md and on the docs site, and a
-// moved contract pin has its CHANGELOG entry.
+// Every route of the contract's implDemo is documented in README.md and on the docs site, and
+// a moved contract pin has its CHANGELOG entry.
 func TestContractDocs(t *testing.T) {
 	if _, err := loadContract(os.Getenv("POLI_CONTRACT")); err != nil {
 		t.Fatal(err)
