@@ -20,7 +20,6 @@ const secondaryTestKey = "pp_sandbox_fedcba9876543210fedcba9876543210"
 // of the last request.
 func newRecipeAPI(t *testing.T) (url string, authorization *string, lastBody func() map[string]any) {
 	t.Helper()
-	gin.SetMode(gin.TestMode)
 	handler, lastBody := templateNotFoundAPI(t)
 	authorization = new(string)
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -86,7 +85,6 @@ func TestInvoiceRouter_RendersTheNumberedInvoiceAndWritesItsError(t *testing.T) 
 }
 
 func TestInvoiceHandler_AnswersThePDFNamedAfterTheInvoice(t *testing.T) {
-	gin.SetMode(gin.TestMode)
 	var origin string
 	api := http.NewServeMux()
 	api.HandleFunc("POST /v1/render", func(w http.ResponseWriter, _ *http.Request) {

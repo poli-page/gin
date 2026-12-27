@@ -45,7 +45,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	polipagegin "github.com/poli-page/gin"
 )
 
@@ -623,7 +622,6 @@ func TestContract(t *testing.T) {
 		}
 	})
 
-	gin.SetMode(gin.TestMode)
 	for _, c := range cases {
 		t.Run(c.id, func(t *testing.T) {
 			t.Parallel()
