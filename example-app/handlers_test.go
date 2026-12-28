@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -584,7 +585,9 @@ func TestDemoManifest_EveryDemoRouteHasACall(t *testing.T) {
 	}
 }
 
-func TestSDKPin_IsTheCommitGoModRequires(t *testing.T) {
+// sdk.pin names the sdk-go commit go.mod requires, and api-contract.pin is
+// that commit's own, read from the SDK's module directory.
+func TestSDKPin_AgreesWithGoModAndTheContractPin(t *testing.T) {
 	gomod, err := os.ReadFile("go.mod")
 	require.NoError(t, err)
 	match := regexp.MustCompile(`(?m)^\s*github\.com/poli-page/sdk-go v\S+-([0-9a-f]{12})\s*$`).FindSubmatch(gomod)
@@ -596,6 +599,14 @@ func TestSDKPin_IsTheCommitGoModRequires(t *testing.T) {
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(strings.TrimSpace(string(pin))), 12)
 	assert.Equal(t, string(match[1]), strings.TrimSpace(string(pin))[:12])
+
+	sdkDir, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/poli-page/sdk-go").Output()
+	require.NoError(t, err)
+	sdkContract, err := os.ReadFile(filepath.Join(strings.TrimSpace(string(sdkDir)), "api-contract.pin"))
+	require.NoError(t, err)
+	contract, err := os.ReadFile("../api-contract.pin")
+	require.NoError(t, err)
+	assert.Equal(t, string(sdkContract), string(contract))
 }
 
 // The kit lists only the groups it knows: a call of another group would not be on the page.
