@@ -109,7 +109,7 @@
         "width",
         "format"
       ],
-      "code": "opts, err := thumbnailOptions(c)\nif err != nil {\n\tc.JSON(http.StatusBadRequest, gin.H{\"error\": err.Error()})\n\treturn\n}\nclient := polipagegin.ClientFrom(c)\nthumbs, err := client.Documents.Thumbnails(c.Request.Context(), c.Param(\"id\"), opts)\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}\nc.JSON(http.StatusOK, thumbs)",
+      "code": "opts, err := thumbnailOptions(c)\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}\nclient := polipagegin.ClientFrom(c)\nthumbs, err := client.Documents.Thumbnails(c.Request.Context(), c.Param(\"id\"), opts)\nif err != nil {\n\t_ = c.Error(err)\n\treturn\n}\nc.JSON(http.StatusOK, thumbs)",
       "needsDocument": true
     },
     {

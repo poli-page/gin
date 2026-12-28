@@ -398,11 +398,13 @@ func TestThumbnailsDemo_PassesWidthAndFormatToTheSDK(t *testing.T) {
 		query string
 		want  map[string]any
 	}{
-		{"no parameter keeps the 200px default", "", map[string]any{"width": float64(200)}},
-		{"width and format", "?width=300&format=webp", map[string]any{"width": float64(300), "format": "webp"}},
-		{"lower bound", "?width=64&format=png", map[string]any{"width": float64(64), "format": "png"}},
-		{"upper bound", "?width=1200&format=jpeg", map[string]any{"width": float64(1200), "format": "jpeg"}},
-		{"format alone", "?format=png", map[string]any{"width": float64(200), "format": "png"}},
+		{"no parameter sends no option", "", map[string]any{}},
+		{"empty parameters send no option", "?width=&format=", map[string]any{}},
+		{"width alone", "?width=300", map[string]any{"thumbnails": map[string]any{"width": float64(300)}}},
+		{"format alone", "?format=png", map[string]any{"thumbnails": map[string]any{"format": "png"}}},
+		{"width and format", "?width=300&format=webp", map[string]any{"thumbnails": map[string]any{"width": float64(300), "format": "webp"}}},
+		{"jpeg format", "?format=jpeg", map[string]any{"thumbnails": map[string]any{"format": "jpeg"}}},
+		{"width the API judges", "?width=1500", map[string]any{"thumbnails": map[string]any{"width": float64(1500)}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -419,20 +421,20 @@ func TestThumbnailsDemo_PassesWidthAndFormatToTheSDK(t *testing.T) {
 			r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/documents/doc_1/thumbnails"+tc.query, http.NoBody))
 
 			require.Equal(t, http.StatusOK, w.Code)
-			assert.Equal(t, map[string]any{"thumbnails": tc.want}, gotBody)
+			assert.Equal(t, tc.want, gotBody)
 		})
 	}
 }
 
-func TestThumbnailsDemo_RejectsOutOfRangeParametersWithJSON(t *testing.T) {
+func TestThumbnailsDemo_RejectsUnreadableParametersWithTheErrorPayload(t *testing.T) {
 	cases := []struct {
-		name  string
-		query string
+		name    string
+		query   string
+		message string
 	}{
-		{"width below 64", "?width=63"},
-		{"width above 1200", "?width=1201"},
-		{"width not a number", "?width=wide"},
-		{"unknown format", "?format=gif"},
+		{"width not a number", "?width=abc", "width must be an integer"},
+		{"width not a whole number", "?width=1.5", "width must be an integer"},
+		{"unknown format", "?format=gif", "format must be png, jpeg or webp"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -446,9 +448,9 @@ func TestThumbnailsDemo_RejectsOutOfRangeParametersWithJSON(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			assert.Equal(t, "application/json; charset=utf-8", w.Header().Get("Content-Type"))
-			var body map[string]any
-			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
-			assert.NotEmpty(t, body["error"])
+			assert.JSONEq(t,
+				`{"code":"VALIDATION_ERROR","message":"`+tc.message+`","status":400,"requestId":null}`,
+				w.Body.String())
 		})
 	}
 }

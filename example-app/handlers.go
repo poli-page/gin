@@ -2,8 +2,6 @@ package main
 
 import (
 	"embed"
-	"errors"
-	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
@@ -27,15 +25,7 @@ const (
 	missingTemplate = "does-not-exist"
 )
 
-const (
-	demoName = "SDK Demo"
-
-	// Thumbnail width bounds accepted by the thumbnails route, and the
-	// width used when the caller sends none.
-	minThumbnailWidth     = 64
-	maxThumbnailWidth     = 1200
-	defaultThumbnailWidth = 200
-)
+const demoName = "SDK Demo"
 
 // queryOr returns the query parameter key, or fallback when it is absent
 // or empty.
@@ -61,14 +51,18 @@ func demoInput(c *gin.Context) polipage.RenderInput {
 	}
 }
 
-// thumbnailOptions reads the optional width (64 to 1200) and format
-// (png, jpeg, webp) query parameters.
+// thumbnailOptions reads the optional width and format (png, jpeg, webp)
+// query parameters. An absent one is not sent, and the API checks the
+// width's range.
 func thumbnailOptions(c *gin.Context) (polipage.ThumbnailOptions, error) {
-	opts := polipage.ThumbnailOptions{Width: defaultThumbnailWidth}
+	var opts polipage.ThumbnailOptions
+	invalid := func(message string) error {
+		return &polipage.Error{Code: polipage.ErrCodeValidationError, StatusCode: http.StatusBadRequest, Message: message}
+	}
 	if raw := c.Query("width"); raw != "" {
 		width, err := strconv.Atoi(raw)
-		if err != nil || width < minThumbnailWidth || width > maxThumbnailWidth {
-			return opts, fmt.Errorf("width must be an integer from %d to %d", minThumbnailWidth, maxThumbnailWidth)
+		if err != nil {
+			return opts, invalid("width must be an integer")
 		}
 		opts.Width = width
 	}
@@ -77,7 +71,7 @@ func thumbnailOptions(c *gin.Context) (polipage.ThumbnailOptions, error) {
 	case polipage.ThumbnailFormatPNG, polipage.ThumbnailFormatJPEG, polipage.ThumbnailFormatWebP:
 		opts.Format = format
 	default:
-		return opts, errors.New("format must be png, jpeg or webp")
+		return opts, invalid("format must be png, jpeg or webp")
 	}
 	return opts, nil
 }
@@ -224,7 +218,7 @@ func getDocumentPreviewHandler(c *gin.Context) {
 func getDocumentThumbnailsHandler(c *gin.Context) {
 	opts, err := thumbnailOptions(c)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		_ = c.Error(err)
 		return
 	}
 	client := polipagegin.ClientFrom(c)
