@@ -58,7 +58,7 @@ Content-Disposition: attachment; filename="facture-_l_ve.pdf"; filename*=UTF-8''
 
 ## Example app routes
 
-The [example app](https://github.com/poli-page/gin/tree/main/example-app) serves these demo routes. Each handler calls the SDK and queues an SDK error with `c.Error(err)`, which the middleware answers as JSON. Thumbnails queues a `VALIDATION_ERROR` of its own, answered `400` the same way, for a `width` that is not an integer or an unknown `format`. Verify answers `409` as `{"error": …}` when the document has no SHA-256.
+The [example app](https://github.com/poli-page/gin/tree/main/example-app) serves these demo routes. Each handler calls the SDK and queues an SDK error with `c.Error(err)`, which the middleware answers as JSON. Thumbnails queues a `VALIDATION_ERROR` of its own, answered `400` the same way, for a `width` that is 0 or not an integer, or an unknown `format`. Verify answers `409` as `{"error": …}` when the document has no SHA-256.
 
 | Route | SDK call | Answer |
 | --- | --- | --- |

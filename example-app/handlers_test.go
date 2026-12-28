@@ -434,6 +434,7 @@ func TestThumbnailsDemo_RejectsUnreadableParametersWithTheErrorPayload(t *testin
 	}{
 		{"width not a number", "?width=abc", "width must be an integer"},
 		{"width not a whole number", "?width=1.5", "width must be an integer"},
+		{"zero width", "?width=0", "width must not be 0"},
 		{"unknown format", "?format=gif", "format must be png, jpeg or webp"},
 	}
 	for _, tc := range cases {

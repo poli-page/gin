@@ -53,7 +53,7 @@ func demoInput(c *gin.Context) polipage.RenderInput {
 
 // thumbnailOptions reads the optional width and format (png, jpeg, webp)
 // query parameters. An absent one is not sent, and the API checks the
-// width's range.
+// range of any width but 0, which is refused here.
 func thumbnailOptions(c *gin.Context) (polipage.ThumbnailOptions, error) {
 	var opts polipage.ThumbnailOptions
 	invalid := func(message string) error {
@@ -63,6 +63,10 @@ func thumbnailOptions(c *gin.Context) (polipage.ThumbnailOptions, error) {
 		width, err := strconv.Atoi(raw)
 		if err != nil {
 			return opts, invalid("width must be an integer")
+		}
+		// The SDK omits a zero width, so the API would never see it.
+		if width == 0 {
+			return opts, invalid("width must not be 0")
 		}
 		opts.Width = width
 	}
