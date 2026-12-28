@@ -681,7 +681,7 @@ func downloadCheckConsumer(t *testing.T) string {
 	commit, _, _ := strings.Cut(string(pin), " ")
 	url := "https://raw.githubusercontent.com/poli-page/api-contract/" + commit + "/check-consumer.py"
 	script := filepath.Join(t.TempDir(), "check-consumer.py")
-	if output, err := exec.Command("curl", "-fsSL", "--retry", "3", "--max-time", "60", "-o", script, url).CombinedOutput(); err != nil {
+	if output, err := exec.Command("curl", "-fsSL", "--retry", "12", "--retry-delay", "5", "--retry-max-time", "90", "--max-time", "60", "-o", script, url).CombinedOutput(); err != nil {
 		t.Fatalf("cannot download %s: %v\n%s", url, err, output)
 	}
 	return script
