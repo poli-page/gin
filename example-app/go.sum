@@ -58,8 +58,8 @@ github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822/go.mod h1:+n7T8m
 github.com/pelletier/go-toml/v2 v2.2.4 h1:mye9XuhQ6gvn5h28+VilKrrPoQVanw5PMw/TB0t5Ec4=
 github.com/pelletier/go-toml/v2 v2.2.4/go.mod h1:2gIqNv+qfxSVS7cM2xJQKtLSTLUE9V8t9Stt+h56mCY=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
-github.com/poli-page/sdk-go v0.19.1-0.20261228012945-cdea99cf8918 h1:7PFD2mUxfr6tJ06xfO7LsCWTC9vFbRID4fygbdUA4ho=
-github.com/poli-page/sdk-go v0.19.1-0.20261228012945-cdea99cf8918/go.mod h1:/35Lg86P+7W+fr2hiLNxsTaEvfc2K1VBa9PaMHh0f3Q=
+github.com/poli-page/sdk-go v0.19.1-0.20261229120021-ea7635a99300 h1:gY8XXkZioiwlFHg8uWchv9pl5p8uyz+gbC5d/DJCJ+s=
+github.com/poli-page/sdk-go v0.19.1-0.20261229120021-ea7635a99300/go.mod h1:/35Lg86P+7W+fr2hiLNxsTaEvfc2K1VBa9PaMHh0f3Q=
 github.com/prometheus/client_golang v1.23.2 h1:Je96obch5RDVy3FDMndoUsjAhG5Edi49h0RJWRi/o0o=
 github.com/prometheus/client_golang v1.23.2/go.mod h1:Tb1a6LWHB3/SPIzCoaDXI4I8UHKeFTEQ1YCr+0Gyqmg=
 github.com/prometheus/client_model v0.6.2 h1:oBsgwpGs7iVziMvrGhE53c/GrLUsZdHnqNwqPLxwZyk=
