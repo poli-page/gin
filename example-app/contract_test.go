@@ -772,6 +772,15 @@ func TestContractDocs(t *testing.T) {
 	}
 }
 
+// The SDK commit that sdk.pin names tests the contract that api-contract.pin names.
+func TestContractPins(t *testing.T) {
+	cmd := exec.Command("python3", downloadCheckConsumer(t), "pins", "--sdk", "poli-page/sdk-go")
+	cmd.Dir = ".."
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Errorf("check-consumer.py pins: %v\n%s", err, output)
+	}
+}
+
 func TestContractUnshallow(t *testing.T) {
 	origin := t.TempDir()
 	runGit(t, origin, "init", "--quiet")
