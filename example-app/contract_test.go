@@ -49,8 +49,9 @@ import (
 )
 
 // contractFormatVersion is the contract.json layout this file reads (README of
-// poli-page/api-contract).
-const contractFormatVersion = 4
+// poli-page/api-contract). Format 6 lets an expected request carry headers; no impl case does,
+// and one that did would fail prepareCase as an unknown field.
+const contractFormatVersion = 6
 
 // contractTestAPIKey is the API key the app's SDK client sends to the local server.
 const contractTestAPIKey = "pp_sandbox_0123456789abcdef0123456789abcdef"
