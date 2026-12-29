@@ -151,3 +151,12 @@ jobs:
               --data='{"name":"ci"}' \
               -o /tmp/welcome.pdf
           test -s /tmp/welcome.pdf
+
+  # One check that sums up the PR jobs: the name the `main` ruleset requires for merges
+  # (the matrix names change with the versions tested).
+  ci:
+    if: always()
+    needs: [test]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.test.result }}" = success
