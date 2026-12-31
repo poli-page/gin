@@ -392,19 +392,19 @@ func TestRenderPDFDemo_UnknownTemplateAnswersTemplateNotFound(t *testing.T) {
 		w.Body.String())
 }
 
-func TestThumbnailsDemo_PassesWidthAndFormatToTheSDK(t *testing.T) {
+func TestThumbnailsDemo_PassesShortSideAndFormatToTheSDK(t *testing.T) {
 	cases := []struct {
 		name  string
 		query string
 		want  map[string]any
 	}{
 		{"no parameter sends no option", "", map[string]any{}},
-		{"empty parameters send no option", "?width=&format=", map[string]any{}},
-		{"width alone", "?width=300", map[string]any{"thumbnails": map[string]any{"width": float64(300)}}},
+		{"empty parameters send no option", "?shortSide=&format=", map[string]any{}},
+		{"short side alone", "?shortSide=300", map[string]any{"thumbnails": map[string]any{"shortSide": float64(300)}}},
 		{"format alone", "?format=png", map[string]any{"thumbnails": map[string]any{"format": "png"}}},
-		{"width and format", "?width=300&format=webp", map[string]any{"thumbnails": map[string]any{"width": float64(300), "format": "webp"}}},
+		{"short side and format", "?shortSide=300&format=webp", map[string]any{"thumbnails": map[string]any{"shortSide": float64(300), "format": "webp"}}},
 		{"jpeg format", "?format=jpeg", map[string]any{"thumbnails": map[string]any{"format": "jpeg"}}},
-		{"width the API judges", "?width=1500", map[string]any{"thumbnails": map[string]any{"width": float64(1500)}}},
+		{"short side the API judges", "?shortSide=1500", map[string]any{"thumbnails": map[string]any{"shortSide": float64(1500)}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -432,9 +432,9 @@ func TestThumbnailsDemo_RejectsUnreadableParametersWithTheErrorPayload(t *testin
 		query   string
 		message string
 	}{
-		{"width not a number", "?width=abc", "width must be an integer"},
-		{"width not a whole number", "?width=1.5", "width must be an integer"},
-		{"zero width", "?width=0", "width must not be 0"},
+		{"short side not a number", "?shortSide=abc", "shortSide must be an integer"},
+		{"short side not a whole number", "?shortSide=1.5", "shortSide must be an integer"},
+		{"zero short side", "?shortSide=0", "shortSide must not be 0"},
 		{"unknown format", "?format=gif", "format must be png, jpeg or webp"},
 	}
 	for _, tc := range cases {

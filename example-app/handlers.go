@@ -51,24 +51,24 @@ func demoInput(c *gin.Context) polipage.RenderInput {
 	}
 }
 
-// thumbnailOptions reads the optional width and format (png, jpeg, webp)
-// query parameters. An absent one is not sent, and the API checks the
-// range of any width but 0, which is refused here.
+// thumbnailOptions reads the optional shortSide and format (png, jpeg,
+// webp) query parameters. An absent one is not sent, and the API checks
+// the range of any shortSide but 0, which is refused here.
 func thumbnailOptions(c *gin.Context) (polipage.ThumbnailOptions, error) {
 	var opts polipage.ThumbnailOptions
 	invalid := func(message string) error {
 		return &polipage.Error{Code: polipage.ErrCodeValidationError, StatusCode: http.StatusBadRequest, Message: message}
 	}
-	if raw := c.Query("width"); raw != "" {
-		width, err := strconv.Atoi(raw)
+	if raw := c.Query("shortSide"); raw != "" {
+		shortSide, err := strconv.Atoi(raw)
 		if err != nil {
-			return opts, invalid("width must be an integer")
+			return opts, invalid("shortSide must be an integer")
 		}
-		// The SDK omits a zero width, so the API would never see it.
-		if width == 0 {
-			return opts, invalid("width must not be 0")
+		// The SDK omits a zero shortSide, so the API would never see it.
+		if shortSide == 0 {
+			return opts, invalid("shortSide must not be 0")
 		}
-		opts.Width = width
+		opts.ShortSide = shortSide
 	}
 	switch format := polipage.ThumbnailFormat(c.Query("format")); format {
 	case "":
