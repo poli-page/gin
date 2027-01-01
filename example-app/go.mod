@@ -7,7 +7,7 @@ replace github.com/poli-page/gin => ..
 require (
 	github.com/gin-gonic/gin v1.12.0
 	github.com/poli-page/gin v0.0.0-00010101000000-000000000000
-	github.com/poli-page/sdk-go v0.19.1-0.20261230173643-9dcddcdb2ea1
+	github.com/poli-page/sdk-go v0.19.1-0.20270101012337-dc375aaf2398
 	github.com/prometheus/client_golang v1.23.2
 	github.com/stretchr/testify v1.12.1
 )
